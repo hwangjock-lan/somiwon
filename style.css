@@ -98,3 +98,9 @@ textarea{min-height:90px;resize:vertical}
 .qty.sm b{min-width:24px;font-size:16px}
 .cline .rm{margin-left:auto;color:var(--red);font-size:13px}
 .btn[disabled]{opacity:.45}
+.top .myb{text-decoration:none;font-size:13px;padding:5px 10px}
+.top .brand{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top{gap:6px;padding-left:12px;padding-right:12px}
+.top #backBtn{font-size:20px;line-height:1;padding:3px 12px 5px}
+.top .nb{padding:5px 9px}
+.top .cartb{padding:4px 9px}

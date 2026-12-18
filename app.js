@@ -156,7 +156,7 @@ async function route() {
     location.hash = "#/";
   });
   $("#backBtn").classList.toggle("hidden", h === "/");
-  $("#cartBtn").classList.toggle("hidden", h.startsWith("/admin") || h === "admin" || h === "/order"); badge();
+  const hideTop = h.startsWith("/admin") || h === "admin" || h === "/order"; $("#cartBtn").classList.toggle("hidden", hideTop); $("#myBtn").classList.toggle("hidden", hideTop); badge();
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
@@ -169,7 +169,7 @@ async function home() {
       return `<a class="tile ${ok ? "" : "off"}" ${ok ? `href="#/buy/${p.id}"` : `data-off="${p.sold_out ? "준비중" : "가격 준비중"}"`}>${thumb(p, "tph")}<span class="tn">${esc(p.name)}</span><span class="tp">${p.unit ? `<span class="tu">${esc(p.unit)}</span> ` : ""}${p.sold_out ? "출시 준비중" : Number(p.price) > 0 ? won(p.price) : "가격 준비중"}</span>${ok ? "" : `<span class="tag">${p.sold_out ? "준비중" : "가격 준비중"}</span>`}</a>`; }).join("") || '<div class="card empty">등록된 상품이 없습니다</div>'}</div>
     <div class="card info"><b style="color:var(--ink)">${esc(S.farm_name)}</b>${S.owner_name ? ` · 대표 ${esc(S.owner_name)}` : ""}<br>
       📞 ${S.phone ? `<a href="tel:${digits(S.phone)}">${esc(S.phone)}</a>` : "-"}<br>📍 ${esc(S.address || "-")}<br>🚚 ${esc(shipText())}${S.notice ? `<br>${esc(S.notice)}` : ""}</div>
-    <a class="btn ghost block" href="#/my">📦 내 주문 조회</a><div style="height:20px"></div>`;
+    <div style="height:20px"></div>`;
   V.querySelectorAll("[data-off]").forEach((a) => (a.onclick = () => toast(a.dataset.off + "인 상품입니다")));
 }
 
@@ -294,6 +294,7 @@ async function shareText(t) {
   copy(t, "주문 내용을 복사했습니다. 카카오톡에 붙여넣어 보내주세요");
 }
 function done(r) {
+  Mine.save(r);
   const t = orderText(r), to = digits(S.phone);
   const sms = `sms:${to}?body=${encodeURIComponent(t)}`;
   V.innerHTML = `<div class="card" style="text-align:center"><div style="font-size:44px">✅</div><div class="q">주문이 접수되었습니다</div><div class="sub">주문번호 #${r.id}</div>
@@ -404,19 +405,61 @@ async function adminSettings(top) {
   });
 }
 
-/* ───────── 구매자: 내 주문 조회 ───────── */
+/* ───────── 구매자: 나의 주문내용 ───────── */
+// 이 기기에서 한 주문은 자동으로 기억 (이름·번호·주문 상세). 상태는 서버에서 최신으로 가져옴
+const Mine = {
+  k: "somiwon_mine_v1",
+  get() { try { const d = JSON.parse(localStorage.getItem(this.k)); if (d && Array.isArray(d.orders)) return d; } catch (e) {} return { name: "", phone: "", orders: [] }; },
+  set(d) { try { localStorage.setItem(this.k, JSON.stringify(d)); } catch (e) {} },
+  save(r) { const d = this.get(); d.name = r.buyer_name; d.phone = r.phone;
+    d.orders = [{ id: r.id, created_at: r.created_at, items: itemsOf(r), subtotal: r.subtotal, shipping: r.shipping, total: r.total, address: r.address, memo: r.memo || "", status: r.status || "wait" }, ...d.orders.filter((x) => x.id !== r.id)].slice(0, 50);
+    this.set(d); },
+  clear() { try { localStorage.removeItem(this.k); } catch (e) {} }
+};
 const refundNote = () => { const to = digits(S.phone); return `<div class="card info">취소·환불은 <b>전화나 문자</b>로 연락 주세요. 환불 받을 계좌는 연락하실 때 알려주시면 됩니다.${to ? `<div class="grid2"><a class="btn ghost" href="tel:${to}">📞 전화</a><a class="btn ghost" href="sms:${to}">📩 문자</a></div>` : ""}</div>`; };
-function myOrders() {
-  V.innerHTML = `<div class="card"><h2>📦 내 주문 조회</h2><div class="sub">주문할 때 입력한 이름과 전화번호로 본인 주문만 조회됩니다.</div>
-    <label>이름</label><input id="mn" autocomplete="name"><label>전화번호</label><input id="mp" type="tel" inputmode="tel" placeholder="010-0000-0000">
-    <div class="navs"><a class="btn ghost" href="#/">돌아가기</a><button class="btn" id="mq">조회</button></div></div><div id="mr"></div>`;
-  $("#mq").onclick = () => run(async () => {
-    const name = $("#mn").value.trim(), phone = $("#mp").value.trim();
-    if (name.length < 2 || digits(phone).length < 9) return toast("이름과 전화번호를 입력하세요");
-    const rs = await DB.myOrders(phone, name);
-    $("#mr").innerHTML = rs.length ? rs.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(itemsText(r))}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
-      <div class="meta">${fmtDT(r.created_at)} · <b>${won(r.total)}</b></div></div>`).join("") + refundNote() : '<div class="card empty">일치하는 주문이 없습니다</div>';
-  });
+function orderCard(r) {
+  const its = itemsOf(r), hasPrice = its.every((x) => x.price != null);
+  return `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>주문번호 #${r.id}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
+    <div class="meta">${fmtDT(r.created_at)}</div>
+    ${its.map((x) => `<div class="row"><span>${esc(x.product_name)}${x.unit ? ` <span class="info">${esc(x.unit)}</span>` : ""} × ${x.qty}</span><span>${hasPrice ? won(x.subtotal ?? x.price * x.qty) : ""}</span></div>`).join("")}
+    ${r.shipping != null ? `<div class="row"><span class="s">배송비</span><span>${r.shipping ? won(r.shipping) : "무료"}</span></div>` : ""}
+    <div class="row"><span class="s">합계</span><span class="total">${won(r.total)}</span></div>
+    ${r.address ? `<div class="sub" style="margin-top:6px">📍 ${esc(r.address)}${r.memo ? `<br>📝 ${esc(r.memo)}` : ""}</div>` : ""}
+    ${r.status === "wait" ? `<div class="acct" style="margin-top:8px"><div class="sub">입금하실 계좌 · ${esc(S.bank_name)} (${esc(S.bank_holder)})</div><div class="num">${esc(S.bank_account)}</div><button class="btn ghost sm" data-cp="1" style="margin-top:6px">계좌번호 복사</button></div>` : ""}
+    ${r.status === "sent" ? `<div class="sub" style="margin-top:6px;color:var(--g)">발송되었습니다. 곧 도착합니다.</div>` : ""}</div>`;
+}
+async function myOrders() {
+  const m = Mine.get();
+  const form = (msg = "") => {
+    V.innerHTML = `<div class="card"><h2>📦 나의 주문내용</h2><div class="sub">${msg || "주문할 때 입력한 이름과 전화번호로 본인 주문만 조회됩니다."}</div>
+      <label>이름</label><input id="mn" autocomplete="name" value="${esc(m.name)}"><label>전화번호</label><input id="mp" type="tel" inputmode="tel" placeholder="010-0000-0000" value="${esc(m.phone)}">
+      <div class="navs"><a class="btn ghost" href="#/">돌아가기</a><button class="btn" id="mq">조회</button></div></div>`;
+    $("#mq").onclick = () => run(async () => {
+      const name = $("#mn").value.trim(), phone = $("#mp").value.trim();
+      if (name.length < 2 || digits(phone).length < 9) return toast("이름과 전화번호를 입력하세요");
+      const d = Mine.get(); if (d.name !== name || digits(d.phone) !== digits(phone)) d.orders = [];
+      d.name = name; d.phone = phone; Mine.set(d); show();
+    });
+  };
+  const show = async () => {
+    const d = Mine.get();
+    let rs = [];
+    try { rs = await DB.myOrders(d.phone, d.name); } catch (e) { rs = null; }
+    // 서버 결과(최신 상태)에 이 기기에 저장된 상세(가격·주소)를 합침
+    const loc = Object.fromEntries(d.orders.map((x) => [String(x.id), x]));
+    const list = rs === null ? d.orders : rs.map((x) => Object.assign({}, x, loc[String(x.id)] || {}, { status: x.status }));
+    if (rs) { d.orders = d.orders.map((x) => { const f = rs.find((y) => String(y.id) === String(x.id)); return f ? Object.assign(x, { status: f.status }) : x; }); Mine.set(d); }
+    V.innerHTML = `<div class="card"><h2>📦 나의 주문내용 <span class="info">${list.length}건</span></h2><div class="sub">${esc(d.name)} · ${esc(d.phone)}${rs === null ? " · <span style='color:var(--red)'>최신 상태를 불러오지 못해 저장된 내용을 보여드립니다</span>" : ""}</div>
+      <div class="grid2" style="margin-top:8px"><button class="btn ghost sm" id="re">새로고침</button><button class="btn ghost sm" id="other">다른 이름·번호로 조회</button></div></div>` +
+      (list.length ? list.map(orderCard).join("") + refundNote() : '<div class="card empty">주문 내역이 없습니다</div>') +
+      `<a class="btn ghost block" href="#/">처음으로</a><div style="text-align:center;margin:12px 0"><a href="#" id="forget" class="info" style="text-decoration:underline">이 기기에서 내 정보 지우기</a></div>`;
+    V.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => copy(S.bank_account, "계좌번호를 복사했습니다")));
+    $("#re").onclick = () => run(show);
+    $("#other").onclick = () => form("다른 이름·번호로 조회합니다.");
+    $("#forget").onclick = (e) => { e.preventDefault(); if (!confirm("이 기기에 저장된 이름·번호·주문 기록을 지울까요? (주문 자체는 취소되지 않습니다)")) return; Mine.clear(); toast("지웠습니다"); location.hash = "#/"; };
+  };
+  if (m.name && m.phone) return show();
+  form();
 }
 
 /* ───────── 관리자: 재무 ───────── */
