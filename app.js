@@ -222,9 +222,9 @@ async function cart() {
 async function checkout() {
   if (!PEND || !PEND.lines || !PEND.lines.length) { location.hash = Cart.count() ? "#/cart" : "#/"; return; }
   const { lines, fromCart } = PEND;
-  const o = { buyer_name: "", phone: "", address: "", refund_bank: "", refund_account: "", refund_holder: "", memo: "" };
+  const o = { buyer_name: "", phone: "", address: "", memo: "" };
   const calc = () => { const sub = lines.reduce((t, l) => t + l.p.price * l.qty, 0); const ship = shipOf(sub); return { sub, ship, total: sub + ship }; };
-  const STEPS = ["name", "phone", "phoneOk", "address", "account", "refund", "refundOk", "confirm"];
+  const STEPS = ["name", "phone", "phoneOk", "address", "account", "confirm"];
   let i = 0;
   const bar = () => `<div class="steps">${STEPS.map((_, k) => `<span class="${k <= i ? "on" : ""}"></span>`).join("")}</div>`;
   const nav = (next = "다음", back = "이전") => `<div class="navs">${i > 0 ? `<button class="btn ghost" id="back">${back}</button>` : `<a class="btn ghost" href="${fromCart ? "#/cart" : "#/"}">취소</a>`}<button class="btn" id="next">${next}</button></div>`;
@@ -236,21 +236,17 @@ async function checkout() {
     if (st === "name") body = `<div class="q">받으시는 분 이름</div><input id="f" value="${esc(o.buyer_name)}" maxlength="20" autocomplete="name">`;
     if (st === "phone") body = `<div class="q">전화번호</div><div class="sub">010으로 시작하는 휴대폰 번호 · 배송·입금 확인 연락에 씁니다</div><input id="f" type="tel" inputmode="numeric" value="${esc(o.phone || "010-")}" placeholder="010-0000-0000" autocomplete="tel" maxlength="13">`;
     if (st === "phoneOk") body = `<div class="q">번호가 맞습니까?</div><div class="acct"><div class="num">${esc(o.phone)}</div></div><div class="sub" style="margin-top:8px">틀리면 <b>수정</b>을 눌러 다시 입력하세요.</div>`;
-    if (st === "refundOk") body = `<div class="q">은행명과 계좌가 맞습니까?</div><div class="acct"><div class="sub">은행</div><div class="num" style="font-size:20px">${esc(o.refund_bank)}</div><div class="sub" style="margin-top:6px">계좌번호</div><div class="num">${esc(o.refund_account)}</div><div class="sub" style="margin-top:6px">예금주 <b style="color:var(--ink)">${esc(o.refund_holder)}</b></div></div><div class="sub" style="margin-top:8px">틀리면 <b>수정</b>을 눌러 다시 입력하세요.</div>`;
     if (st === "address") body = `<div class="q">배송 주소</div><textarea id="f" placeholder="도로명 주소와 동·호수까지 적어주세요">${esc(o.address)}</textarea><label>배송 메모 (선택)</label><input id="f2" value="${esc(o.memo)}" placeholder="예: 문 앞에 놓아주세요">`;
     if (st === "account") body = `<div class="q">아래 계좌로 입금해 주세요</div><div class="acct"><div class="sub">${esc(S.bank_name)} · 예금주 ${esc(S.bank_holder)}</div><div class="num">${esc(S.bank_account || "(계좌 미등록)")}</div><div class="total">${won(c.total)}</div></div>
       <button class="btn ghost block" id="copy" style="margin-top:10px">계좌번호 복사</button>
       <div class="sub" style="margin-top:10px;color:var(--ink)">① 계좌번호를 복사해 은행앱에서 입금하신 후<br>② 아래 <b>다음</b>을 눌러 주문을 마무리해 주세요.<br>입금자명은 주문자 이름(<b>${esc(o.buyer_name)}</b>)으로 해주세요.</div>
       ${digits(S.phone) ? `<div class="sub" style="margin-top:6px">입금이 안 되거나 궁금한 점은 전화나 문자 주세요.</div>
       <div class="grid2"><a class="btn ghost" href="tel:${digits(S.phone)}">📞 전화</a><a class="btn ghost" href="sms:${digits(S.phone)}">📩 문자</a></div>` : ""}`;
-    if (st === "refund") body = `<div class="q">환불 받을 계좌</div><div class="sub">취소 시 환불에만 사용합니다</div>
-      <div class="grid2"><div><label>은행</label><input id="rb" value="${esc(o.refund_bank)}" placeholder="예: 국민"></div><div><label>예금주</label><input id="rh" value="${esc(o.refund_holder || o.buyer_name)}"></div></div>
-      <label>계좌번호</label><input id="ra" inputmode="numeric" value="${esc(o.refund_account)}">`;
     if (st === "confirm") body = `<div class="q">주문 내용 확인</div>
       ${itemRows()}<div class="row"><span class="s">배송비</span><span>${c.ship ? won(c.ship) : "무료"}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(c.total)}</span></div>
       <div class="row"><span class="s">이름</span><span>${esc(o.buyer_name)}</span></div><div class="row"><span class="s">전화</span><span>${esc(o.phone)}</span></div>
-      <div class="row"><span class="s">주소</span><span style="text-align:right">${esc(o.address)}</span></div><div class="row"><span class="s">환불계좌</span><span>${esc(o.refund_bank)} ${esc(o.refund_account)} (${esc(o.refund_holder)})</span></div>
-      <label class="chk"><input type="checkbox" id="agree"> <span>[필수] 개인정보(이름·전화·주소·환불계좌)를 주문 처리와 배송·환불 목적으로 수집·이용하며, 거래 완료 후 관련 법령에 따른 기간이 지나면 파기하는 데 동의합니다.</span></label>`;
+      <div class="row"><span class="s">주소</span><span style="text-align:right">${esc(o.address)}</span></div>
+      <label class="chk"><input type="checkbox" id="agree"> <span>[필수] 개인정보(이름·전화·주소)를 주문 처리와 배송 목적으로 수집·이용하며, 거래 완료 후 관련 법령에 따른 기간이 지나면 파기하는 데 동의합니다.</span></label>`;
     V.innerHTML = head() + `<div class="card">${bar()}${body}${nav(st === "confirm" ? "주문 완료" : st.endsWith("Ok") ? "확인" : "다음", st.endsWith("Ok") ? "수정" : "이전")}</div>`;
     const f = $("#f"); if (f) setTimeout(() => { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {} }, 50);
     if (st === "phone") f.addEventListener("input", () => { const c = fmtPhone(f.value); if (c !== f.value) f.value = c; });
@@ -264,14 +260,12 @@ async function checkout() {
     if (st === "name") o.buyer_name = v("#f");
     if (st === "phone") o.phone = v("#f");
     if (st === "address") { o.address = v("#f"); o.memo = v("#f2"); }
-    if (st === "refund") { o.refund_bank = v("#rb"); o.refund_account = v("#ra"); o.refund_holder = v("#rh"); }
   };
   async function next() {
     save(); const st = STEPS[i];
     if (st === "name" && o.buyer_name.length < 2) return toast("이름을 입력하세요");
     if (st === "phone") { if (!/^010\d{8}$/.test(digits(o.phone))) return toast("010으로 시작하는 11자리 번호를 입력하세요"); o.phone = fmtPhone(o.phone); }
     if (st === "address" && o.address.length < 6) return toast("주소를 정확히 입력하세요");
-    if (st === "refund" && (!o.refund_bank || digits(o.refund_account).length < 6 || !o.refund_holder)) return toast("환불 계좌를 모두 입력하세요");
     if (st === "confirm") {
       if (!$("#agree").checked) return toast("개인정보 수집·이용에 동의해 주세요");
       $("#next").disabled = true;
@@ -283,7 +277,7 @@ async function checkout() {
 }
 
 function orderText(r) {
-  return `[${S.farm_name} 주문] #${r.id}\n상품: ${itemsText(r, "\n  ")}\n금액: ${won(r.total)} (배송비 ${r.shipping ? won(r.shipping) : "무료"})\n주문자: ${r.buyer_name} ${r.phone}\n주소: ${r.address}${r.memo ? "\n메모: " + r.memo : ""}\n환불계좌: ${r.refund_bank} ${r.refund_account} (${r.refund_holder})`;
+  return `[${S.farm_name} 주문] #${r.id}\n상품: ${itemsText(r, "\n  ")}\n금액: ${won(r.total)} (배송비 ${r.shipping ? won(r.shipping) : "무료"})\n주문자: ${r.buyer_name} ${r.phone}\n주소: ${r.address}${r.memo ? "\n메모: " + r.memo : ""}`;
 }
 function copy(t, msg) {
   const ok = () => toast(msg || "복사했습니다");
@@ -304,7 +298,7 @@ function done(r) {
   const sms = `sms:${to}?body=${encodeURIComponent(t)}`;
   V.innerHTML = `<div class="card" style="text-align:center"><div style="font-size:44px">✅</div><div class="q">주문이 접수되었습니다</div><div class="sub">주문번호 #${r.id}</div>
     <div class="acct" style="margin-top:8px"><div class="sub">입금 계좌 · ${esc(S.bank_name)} (${esc(S.bank_holder)})</div><div class="num">${esc(S.bank_account)}</div><div class="total">${won(r.total)}</div></div>
-    ${to ? `<div class="sub" style="margin-top:10px">입금 확인이 안 되면 전화나 문자 주세요. <span style="white-space:nowrap">☎ ${esc(S.phone)}</span></div><a class="btn ghost block" href="tel:${to}">📞 전화하기</a>` : ""}</div>
+    ${to ? `<div class="sub" style="margin-top:10px">입금 확인이 안 되거나 <b>취소·환불</b>이 필요하면 전화나 문자 주세요. <span style="white-space:nowrap">☎ ${esc(S.phone)}</span></div><div class="grid2"><a class="btn ghost" href="tel:${to}">📞 전화하기</a><a class="btn ghost" href="sms:${to}">📩 문자하기</a></div>` : ""}</div>
     <div class="card"><h2>생산자에게 주문 알리기</h2><div class="sub">아래 버튼을 눌러 주문 내용을 보내주시면 더 빨리 확인됩니다.</div>
       ${to ? `<a class="btn block" id="smsBtn" href="${esc(sms)}">📩 문자로 보내기</a>` : ""}
       <button class="btn amber block" id="kakao" style="margin-top:8px">💬 카카오톡으로 보내기</button>
@@ -363,7 +357,7 @@ async function adminOrders(top) {
   V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
-      <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})</div>
+      <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(STATUS).filter(([k]) => k !== r.status).map(([k, l]) => `<button class="btn ghost sm" data-st="${k}" data-id="${r.id}">${l}</button>`).join("")}
         <button class="btn red sm" data-del="${r.id}">삭제</button></div></div>`).join("") || '<div class="card empty">주문이 없습니다</div>');
   V.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => run(async () => { await DB.setStatus(Number(b.dataset.id), b.dataset.st); route(); })));
@@ -411,6 +405,7 @@ async function adminSettings(top) {
 }
 
 /* ───────── 구매자: 내 주문 조회 ───────── */
+const refundNote = () => { const to = digits(S.phone); return `<div class="card info">취소·환불은 <b>전화나 문자</b>로 연락 주세요. 환불 받을 계좌는 연락하실 때 알려주시면 됩니다.${to ? `<div class="grid2"><a class="btn ghost" href="tel:${to}">📞 전화</a><a class="btn ghost" href="sms:${to}">📩 문자</a></div>` : ""}</div>`; };
 function myOrders() {
   V.innerHTML = `<div class="card"><h2>📦 내 주문 조회</h2><div class="sub">주문할 때 입력한 이름과 전화번호로 본인 주문만 조회됩니다.</div>
     <label>이름</label><input id="mn" autocomplete="name"><label>전화번호</label><input id="mp" type="tel" inputmode="tel" placeholder="010-0000-0000">
@@ -420,7 +415,7 @@ function myOrders() {
     if (name.length < 2 || digits(phone).length < 9) return toast("이름과 전화번호를 입력하세요");
     const rs = await DB.myOrders(phone, name);
     $("#mr").innerHTML = rs.length ? rs.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(itemsText(r))}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
-      <div class="meta">${fmtDT(r.created_at)} · <b>${won(r.total)}</b></div></div>`).join("") : '<div class="card empty">일치하는 주문이 없습니다</div>';
+      <div class="meta">${fmtDT(r.created_at)} · <b>${won(r.total)}</b></div></div>`).join("") + refundNote() : '<div class="card empty">일치하는 주문이 없습니다</div>';
   });
 }
 
@@ -454,7 +449,7 @@ async function adminFinance(top) {
         <div class="scroll"><table class="otbl"><tr><th>#</th><th>날짜</th><th>이름</th><th>상품</th><th class="n">금액</th><th>상태</th></tr>
         ${O.map((o) => `<tr><td>${o.id}</td><td>${fmtDT(o.created_at).slice(5, 10)}</td><td>${esc(o.buyer_name)}</td><td>${esc(itemsText(o))}</td><td class="n">${Number(o.total).toLocaleString()}</td><td><span class="badge st-${o.status}">${STATUS[o.status] || o.status}</span></td></tr>`).join("") || '<tr><td colspan="6" class="empty">주문이 없습니다</td></tr>'}</table></div>
         <button class="btn block" id="xls" style="margin-top:12px">📊 엑셀로 저장 · 내 폰으로 보내기</button>
-        <div class="sub" style="margin-top:6px">주문내역(주소·환불계좌 포함), 요약, 비용 3개 시트로 저장됩니다. 공유창에서 카카오톡 '나와의 채팅'을 고르면 내 폰으로 보내집니다.</div></div>
+        <div class="sub" style="margin-top:6px">주문내역(주소 포함), 요약, 비용 3개 시트로 저장됩니다. 공유창에서 카카오톡 '나와의 채팅'을 고르면 내 폰으로 보내집니다.</div></div>
       <div class="card"><h2>상품별 판매</h2>${Object.entries(byP).sort((a, b) => b[1].a - a[1].a).map(([k, v]) => `<div class="row"><span>${esc(k)} × ${v.q}</span><span>${won(v.a)}</span></div>`).join("") || '<div class="empty">판매 내역이 없습니다</div>'}</div>
       <div class="card"><h2>비용 입력</h2><div class="grid2"><div><label>날짜</label><input id="ed" type="date" value="${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}"></div><div><label>항목</label><select id="ec">${CATS.map((c) => `<option>${c}</option>`).join("")}</select></div></div>
         <label>금액(원)</label><input id="ea" type="number" inputmode="numeric"><label>메모</label><input id="em" placeholder="예: 우체국택배 12건"><br><br><button class="btn block" id="eadd">비용 추가</button></div>
@@ -477,9 +472,9 @@ async function exportXlsx(sel, O, E, m) {
   if (!window.XLSX) return toast("엑셀 기능을 불러오지 못했습니다");
   const X = window.XLSX, wb = X.utils.book_new();
   const rows = O.map((o) => ({ 주문번호: o.id, 주문일시: fmtDT(o.created_at), 상태: STATUS[o.status] || o.status, 이름: o.buyer_name, 전화: o.phone, 주소: o.address, 배송메모: o.memo || "",
-    상품: itemsText(o), 단위: itemsOf(o).length > 1 ? "" : o.unit || "", 단가: itemsOf(o).length > 1 ? "" : o.price, 수량: o.qty, 상품금액: o.subtotal, 배송비: o.shipping, 합계: o.total, 환불은행: o.refund_bank, 환불계좌: o.refund_account, 환불예금주: o.refund_holder }));
+    상품: itemsText(o), 단위: itemsOf(o).length > 1 ? "" : o.unit || "", 단가: itemsOf(o).length > 1 ? "" : o.price, 수량: o.qty, 상품금액: o.subtotal, 배송비: o.shipping, 합계: o.total }));
   const ws1 = X.utils.json_to_sheet(rows.length ? rows : [{ 주문번호: "주문 없음" }]);
-  ws1["!cols"] = [6, 16, 8, 8, 14, 36, 16, 30, 8, 9, 6, 10, 8, 10, 8, 18, 10].map((w) => ({ wch: w }));
+  ws1["!cols"] = [6, 16, 8, 8, 14, 36, 16, 30, 8, 9, 6, 10, 8, 10].map((w) => ({ wch: w }));
   X.utils.book_append_sheet(wb, ws1, "주문내역");
   const per = sel === "all" ? "전체 기간" : sel.replace("-", "년 ") + "월";
   const sum = [["소미원농장 재무 요약", ""], ["기간", per], ["", ""], ["총 주문(건)", m.orders], ["확정(입금확인·발송)", m.done], ["입금대기", m.wait], ["취소", m.cancel], ["", ""],
