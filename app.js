@@ -72,8 +72,9 @@ const Demo = {
   },
   async orders() { return this.db().orders; },
   async setStatus(id, status) { const d = this.db(); d.orders.find((x) => x.id === id).status = status; this.save(d); },
+  async setTracking(id, tracking, status) { const d = this.db(); const o = d.orders.find((x) => x.id === id); o.tracking = tracking; if (status) o.status = status; this.save(d); },
   async deleteOrder(id) { const d = this.db(); d.orders = d.orders.filter((x) => x.id !== id); this.save(d); },
-  async myOrders(phone, name) { return this.db().orders.filter((x) => digits(x.phone) === digits(phone) && x.buyer_name.trim() === name.trim()).map((x) => ({ id: x.id, created_at: x.created_at, product_name: x.product_name, unit: x.unit, qty: x.qty, total: x.total, status: x.status, items: x.items })); },
+  async myOrders(phone, name) { return this.db().orders.filter((x) => digits(x.phone) === digits(phone) && x.buyer_name.trim() === name.trim()).map((x) => ({ id: x.id, created_at: x.created_at, product_name: x.product_name, unit: x.unit, qty: x.qty, total: x.total, status: x.status, items: x.items, tracking: x.tracking || "" })); },
   async expenses() { return (this.db().expenses || []).slice().sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1)); },
   async addExpense(e) { const d = this.db(); d.expenses = d.expenses || []; d.seq++; d.expenses.push(Object.assign({ id: d.seq, created_at: new Date().toISOString() }, e)); this.save(d); },
   async deleteExpense(id) { const d = this.db(); d.expenses = d.expenses.filter((x) => x.id !== id); this.save(d); },
@@ -94,6 +95,7 @@ const Live = {
   async placeOrder(o) { return this.q(sb.rpc("farm_place_order", { o })); },
   async orders() { return this.q(sb.from("farm_orders").select("*").order("id", { ascending: false }).limit(300)); },
   async setStatus(id, status) { await this.q(sb.from("farm_orders").update({ status }).eq("id", id)); },
+  async setTracking(id, tracking, status) { await this.q(sb.from("farm_orders").update(status ? { tracking, status } : { tracking }).eq("id", id)); },
   async deleteOrder(id) { await this.q(sb.from("farm_orders").delete().eq("id", id)); },
   async myOrders(phone, name) { return this.q(sb.rpc("farm_my_orders", { p_phone: phone, p_name: name })); },
   async expenses() { return this.q(sb.from("farm_expenses").select("*").order("spent_on", { ascending: false }).limit(1000)); },
@@ -391,27 +393,34 @@ async function adminLogin() {
 async function adminOrders(top) {
   const os = await DB.orders();
   const sum = (st) => os.filter((x) => x.status === st).length;
-  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송지 태그 인쇄 (입금확인 · 부착용+보관용)</a>` +
+  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송목록 인쇄 (입금확인 · A4 가로)</a>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
       <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(STATUS).filter(([k]) => k !== r.status).map(([k, l]) => `<button class="btn ghost sm" data-st="${k}" data-id="${r.id}">${l}</button>`).join("")}
-        <button class="btn red sm" data-del="${r.id}">삭제</button></div></div>`).join("") || '<div class="card empty">주문이 없습니다</div>');
+        <button class="btn red sm" data-del="${r.id}">삭제</button></div>
+      <div class="trk"><input id="tk${r.id}" inputmode="numeric" maxlength="40" placeholder="송장번호" value="${esc(r.tracking || "")}"><button class="btn sm" data-tk="${r.id}">송장 저장</button></div></div>`).join("") || '<div class="card empty">주문이 없습니다</div>');
   V.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => run(async () => { await DB.setStatus(Number(b.dataset.id), b.dataset.st); route(); })));
   V.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => run(async () => { if (!confirm("이 주문을 삭제할까요? 되돌릴 수 없습니다.")) return; await DB.deleteOrder(Number(b.dataset.del)); route(); })));
+  V.querySelectorAll("[data-tk]").forEach((b) => (b.onclick = () => run(async () => {
+    const id = Number(b.dataset.tk), t = $("#tk" + id).value.trim(), r = os.find((x) => x.id === id);
+    if (t.length > 40) return toast("송장번호가 너무 깁니다");
+    const toSent = t && r && r.status === "paid";
+    await DB.setTracking(id, t, toSent ? "sent" : null);
+    toast(t ? (toSent ? "송장번호 저장 · 발송완료로 바꿨습니다" : "송장번호를 저장했습니다") : "송장번호를 지웠습니다"); route();
+  })));
 }
-/* 배송지 태그 인쇄: 입금확인 주문만, A4 가로 1장에 4칸(2×2, 칸당 A6). 받는 분·전화·주소 크게, 배송내용 작게 */
+/* 배송목록 인쇄: 입금확인 주문만, A4 가로. 이름·전화·주소 크게, 배송내용 작게 (송장 쓸 때 보는 용) */
 async function adminPrint() {
   const os = await DB.orders();
   const list = os.filter((r) => r.status === "paid").slice().sort((a, b) => a.id - b.id);
-  const pages = []; for (let k = 0; k < list.length; k += 2) pages.push(list.slice(k, k + 2));
-  const from = `${esc(S.farm_name)}${S.phone ? " · " + esc(S.phone) : ""}`;
-  const tag = (r, keep) => `<div class="tag${keep ? " keep" : ""}"><div class="tg-to">${keep ? `<b class="tg-kp">보관용</b> 받는 분 · 주문 #${r.id}` : "받는 분"}</div><div class="tg-name">${esc(r.buyer_name)}</div><div class="tg-tel">${esc(r.phone)}</div>
-    <div class="tg-addr">${esc(r.address)}</div>
-    <div class="tg-foot"><div class="tg-items">${esc(itemsText(r))}${r.memo ? ` · ${esc(r.memo)}` : ""}</div>${keep ? `<div class="tg-chk">발송일 ________ &nbsp; 송장번호 ______________ &nbsp; 확인 ____</div>` : `<div class="tg-from">보내는 분: ${from} · #${r.id}</div>`}</div></div>`;
-  V.innerHTML = `<div class="card noprint"><h2>🖨 배송지 태그 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건 · 주문 1건당 <b>2장</b>(왼쪽 상자 부착용, 오른쪽 배송확인 보관용) · A4 <b>가로</b> 1장에 2건(${pages.length}장). 점선을 따라 자르세요.<br>인쇄 창에서 방향이 "세로"면 "가로"로, 배율은 "100%(기본)"로 맞춰 주세요.</div>
+  const today = fmtDT(new Date().toISOString()).slice(0, 10);
+  V.innerHTML = `<div class="card noprint"><h2>🖨 배송목록 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건 · <b>A4 가로</b>. 송장 쓸 때 보고 옮겨 적는 용도입니다.<br>인쇄 창에서 방향이 "세로"면 "가로"로 맞춰 주세요. 송장을 붙인 뒤 주문 화면에서 송장번호를 저장하면 발송완료로 바뀌고 목록에서 빠집니다.</div>
     <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
-    ${pages.map((pg) => `<div class="tagpage">${pg.map((r) => tag(r, false) + tag(r, true)).join("")}${'<div class="tag empty"></div>'.repeat(4 - pg.length * 2)}</div>`).join("") || '<div class="card empty">입금확인된 주문이 없습니다</div>'}`;
+    <div class="sheet"><div class="sh-h"><b>${esc(S.farm_name)} 배송목록 (입금확인)</b><span>${today} · ${list.length}건</span></div>
+    ${list.length ? `<table class="ship"><thead><tr><th class="c-k">No</th><th class="c-n">받는 분</th><th class="c-t">전화번호</th><th class="c-a">주소</th><th class="c-i">배송내용</th></tr></thead><tbody>
+    ${list.map((r, k) => `<tr><td class="c-k">${k + 1}<div class="c-no">#${r.id}</div></td><td class="c-n">${esc(r.buyer_name)}</td><td class="c-t">${esc(r.phone)}</td><td class="c-a">${esc(r.address)}</td>
+      <td class="c-i">${esc(itemsText(r))}${r.memo ? `<div>메모: ${esc(r.memo)}</div>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">입금확인된 주문이 없습니다</div>'}</div>`;
   $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
 }
 async function adminProducts(top) {
@@ -476,7 +485,8 @@ function orderCard(r) {
     <div class="row"><span class="s">합계</span><span class="total">${won(r.total)}</span></div>
     ${r.address ? `<div class="sub" style="margin-top:6px">📍 ${esc(r.address)}${r.memo ? `<br>📝 ${esc(r.memo)}` : ""}</div>` : ""}
     ${r.status === "wait" ? `<div class="acct" style="margin-top:8px"><div class="sub">입금하실 계좌 · ${esc(S.bank_name)} (${esc(S.bank_holder)})</div><div class="num">${esc(S.bank_account)}</div><button class="btn ghost sm" data-cp="1" style="margin-top:6px">계좌번호 복사</button></div>` : ""}
-    ${r.status === "sent" ? `<div class="sub" style="margin-top:6px;color:var(--g)">발송되었습니다. 곧 도착합니다.</div>` : ""}</div>`;
+    ${r.status === "sent" ? `<div class="sub" style="margin-top:6px;color:var(--g)">발송되었습니다. 곧 도착합니다.</div>` : ""}
+    ${r.tracking ? `<div class="acct" style="margin-top:8px"><div class="sub">🚚 송장번호</div><div class="num">${esc(r.tracking)}</div><button class="btn ghost sm" data-tc="${esc(r.tracking)}" style="margin-top:6px">송장번호 복사</button></div>` : ""}</div>`;
 }
 async function myOrders() {
   const m = Mine.get();
@@ -497,13 +507,14 @@ async function myOrders() {
     try { rs = await DB.myOrders(d.phone, d.name); } catch (e) { rs = null; }
     // 서버 결과(최신 상태)에 이 기기에 저장된 상세(가격·주소)를 합침
     const loc = Object.fromEntries(d.orders.map((x) => [String(x.id), x]));
-    const list = rs === null ? d.orders : rs.map((x) => Object.assign({}, x, loc[String(x.id)] || {}, { status: x.status }));
-    if (rs) { d.orders = d.orders.map((x) => { const f = rs.find((y) => String(y.id) === String(x.id)); return f ? Object.assign(x, { status: f.status }) : x; }); Mine.set(d); }
+    const list = rs === null ? d.orders : rs.map((x) => Object.assign({}, x, loc[String(x.id)] || {}, { status: x.status, tracking: x.tracking || "" }));
+    if (rs) { d.orders = d.orders.map((x) => { const f = rs.find((y) => String(y.id) === String(x.id)); return f ? Object.assign(x, { status: f.status, tracking: f.tracking || "" }) : x; }); Mine.set(d); }
     V.innerHTML = `<div class="card"><h2>📦 나의 주문내용 <span class="info">${list.length}건</span></h2><div class="sub">${esc(d.name)} · ${esc(d.phone)}${rs === null ? " · <span style='color:var(--red)'>최신 상태를 불러오지 못해 저장된 내용을 보여드립니다</span>" : ""}</div>
       <div class="grid2" style="margin-top:8px"><button class="btn ghost sm" id="re">새로고침</button><button class="btn ghost sm" id="other">다른 이름·번호로 조회</button></div></div>` +
       (list.length ? list.map(orderCard).join("") + refundNote() : '<div class="card empty">주문 내역이 없습니다</div>') +
       `<a class="btn ghost block" href="#/">처음으로</a><div style="text-align:center;margin:12px 0"><a href="#" id="forget" class="info" style="text-decoration:underline">이 기기에서 내 정보 지우기</a></div>`;
     V.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => copy(S.bank_account, "계좌번호를 복사했습니다")));
+    V.querySelectorAll("[data-tc]").forEach((b) => (b.onclick = () => copy(b.dataset.tc, "송장번호를 복사했습니다")));
     $("#re").onclick = () => run(show);
     $("#other").onclick = () => form("다른 이름·번호로 조회합니다.");
     $("#forget").onclick = (e) => { e.preventDefault(); if (!confirm("이 기기에 저장된 이름·번호·주문 기록을 지울까요? (주문 자체는 취소되지 않습니다)")) return; Mine.clear(); toast("지웠습니다"); location.hash = "#/"; };

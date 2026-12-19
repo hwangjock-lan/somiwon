@@ -131,24 +131,20 @@ textarea{min-height:90px;resize:vertical}
   .sheet{border-radius:0;padding:0;box-shadow:none}
   .sl-name{font-size:16pt}.sl-tel{font-size:13pt}.sl-addr{font-size:13pt}.sl-items{font-size:8.5pt}.sh-h{font-size:12pt}
 }
-/* 배송지 태그: A4 가로, 2×2 (칸당 A6) */
-.tagpage{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;aspect-ratio:297/210;background:#fff;border:1px solid #ccc;margin-bottom:14px;color:#000}
-.tag{border:1px dashed #888;padding:4% 5%;display:flex;flex-direction:column;overflow:hidden;min-width:0;container-type:inline-size}
-.tag.empty{border-color:#ddd}
-.tg-to{font-size:3.4cqw;color:#555;font-weight:700}
-.tg-name{font-size:9.5cqw;font-weight:900;line-height:1.15}
-.tg-tel{font-size:7cqw;font-weight:800;margin-top:1%}
-.tg-addr{font-size:6.2cqw;font-weight:700;line-height:1.3;margin-top:3%;word-break:keep-all}
-.tg-foot{margin-top:auto;border-top:1px solid #bbb;padding-top:2%}
-.tg-items{font-size:3.4cqw;color:#333}
-.tg-from{font-size:3cqw;color:#666;margin-top:1%}
-.tag.keep{background:#fafafa}.tg-kp{background:#000;color:#fff;padding:0 1.5cqw;border-radius:1cqw;margin-right:1cqw}
-.tg-chk{font-size:3.2cqw;color:#222;margin-top:2%;white-space:nowrap}
+/* 배송목록 표 (A4 가로) · 송장번호 입력 */
+.trk{display:flex;gap:6px;margin-top:8px}.trk input{flex:1;min-width:0;margin:0}
+.sheet{background:#fff;color:#000;border:1px solid #ccc;padding:12px;overflow-x:auto}
+.sh-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;font-size:15px}
+table.ship{width:100%;border-collapse:collapse;min-width:640px}
+table.ship th,table.ship td{border:1px solid #888;padding:6px 8px;vertical-align:top;text-align:left}
+table.ship th{background:#eee;font-size:12px}
+.ship .c-k{width:5%;text-align:center;font-weight:700}.c-no{font-size:10px;color:#666;font-weight:400}
+.ship td.c-n{width:16%;font-size:20px;font-weight:900;word-break:keep-all}.ship td.c-t{width:17%;font-size:17px;font-weight:800;white-space:nowrap}
+.ship td.c-a{font-size:16px;font-weight:700;word-break:keep-all}.ship td.c-i{width:20%;font-size:11px;color:#333}
 @media print{
-  @page{size:A4 landscape;margin:0}
+  @page{size:A4 landscape;margin:10mm}
   html,body{margin:0!important;padding:0!important}
-  .tagpage{width:297mm;height:210mm;aspect-ratio:auto;border:0;margin:0;break-after:page;page-break-after:always}
-  .tagpage:last-child{break-after:auto;page-break-after:auto}
-  .tag{padding:8mm 9mm}
-  .tg-to{font-size:10pt}.tg-name{font-size:32pt}.tg-tel{font-size:23pt}.tg-addr{font-size:21pt;font-weight:800}.tg-items{font-size:10pt}.tg-from{font-size:9pt}.tg-chk{font-size:10pt}.tag.keep{background:none}
+  .sheet{border:0;padding:0;overflow:visible}
+  table.ship{min-width:0}table.ship tr{break-inside:avoid;page-break-inside:avoid}table.ship thead{display:table-header-group}
+  .ship td.c-n{font-size:18pt}.ship td.c-t{font-size:15pt}.ship td.c-a{font-size:14pt}.ship td.c-i{font-size:9pt}.sh-h{font-size:12pt}
 }
