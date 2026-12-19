@@ -63,6 +63,7 @@ const Demo = {
     for (const it of o.items || []) { const p = d.products.find((x) => x.id === it.product_id); if (!orderable(p)) throw new Error("주문할 수 없는 상품이 있습니다");
       const q = Math.max(1, Math.min(99, it.qty | 0)); items.push({ product_id: p.id, product_name: p.name, unit: p.unit || "", price: p.price, qty: q, subtotal: p.price * q }); }
     if (!items.length) throw new Error("주문 상품을 확인하세요");
+    { const bad = addrProblem(o); if (bad) throw new Error(bad); }
     const sub = items.reduce((t, x) => t + x.subtotal, 0), fo = Number(d.settings.free_over), ship = fo > 0 && sub >= fo ? 0 : Number(d.settings.ship_fee || 0); d.seq++;
     const one = items.length === 1, f = items[0], rest = Object.assign({}, o); delete rest.items;
     const r = Object.assign({ id: d.seq, created_at: new Date().toISOString(), product_id: one ? f.product_id : null, product_name: one ? f.product_name : `${f.product_name} 외 ${items.length - 1}종`, unit: one ? f.unit : "", price: one ? f.price : 0,
@@ -237,8 +238,9 @@ async function checkout() {
     if (st === "phone") body = `<div class="q">전화번호</div><div class="sub">010으로 시작하는 휴대폰 번호 · 배송·입금 확인 연락에 씁니다</div><input id="f" type="tel" inputmode="numeric" value="${esc(o.phone || "010-")}" placeholder="010-0000-0000" autocomplete="tel" maxlength="13">`;
     if (st === "phoneOk") body = `<div class="q">번호가 맞습니까?</div><div class="acct"><div class="num">${esc(o.phone)}</div></div><div class="sub" style="margin-top:8px">틀리면 <b>수정</b>을 눌러 다시 입력하세요.</div>`;
     if (st === "address") body = `<div class="q">배송 주소</div><div class="notice">📦 정확한 배송을 위해 정확한 주소 부탁드립니다.</div>
-      <div class="zrow"><input id="zip" placeholder="우편번호" inputmode="numeric" maxlength="5" value="${esc(o.zip)}"><button class="btn sm" id="srch" type="button">🔍 주소 검색</button></div>
-      <input id="a1" placeholder="기본 주소 (주소 검색을 눌러 선택)" value="${esc(o.addr1)}" style="margin-top:8px"><input id="a2" placeholder="상세주소 (동·호수 등)" value="${esc(o.addr2)}" style="margin-top:8px"><label>배송 메모 (선택)</label><input id="f2" value="${esc(o.memo)}" placeholder="예: 문 앞에 놓아주세요">`;
+      <div class="zrow"><input id="zip" placeholder="우편번호" inputmode="numeric" maxlength="5" value="${esc(o.zip)}" ${o.manual ? "" : "readonly"}><button class="btn sm" id="srch" type="button">🔍 주소 검색</button></div>
+      <input id="a1" placeholder="기본 주소 (주소 검색을 눌러 선택)" value="${esc(o.addr1)}" style="margin-top:8px" ${o.manual ? "" : "readonly"}><input id="a2" placeholder="상세주소 (동·호수 / 단독주택이면 '단독주택')" value="${esc(o.addr2)}" style="margin-top:8px">
+      <div class="sub" style="margin-top:6px">우편번호·기본주소는 <b>주소 검색</b>으로 넣고, 상세주소는 꼭 적어주세요.</div><label>배송 메모 (선택)</label><input id="f2" value="${esc(o.memo)}" placeholder="예: 문 앞에 놓아주세요">`;
     if (st === "account") body = `<div class="q">아래 계좌로 입금해 주세요</div><div class="acct"><div class="sub">${esc(S.bank_name)} · 예금주 ${esc(S.bank_holder)}</div><div class="num">${esc(S.bank_account || "(계좌 미등록)")}</div><div class="total">${won(c.total)}</div></div>
       <button class="btn ghost block" id="copy" style="margin-top:10px">계좌번호 복사</button>
       <div class="sub" style="margin-top:10px;color:var(--ink)">① 계좌번호를 복사해 은행앱에서 입금하신 후<br>② 아래 <b>다음</b>을 눌러 주문을 마무리해 주세요.<br>입금자명은 주문자 이름(<b>${esc(o.buyer_name)}</b>)으로 해주세요.</div>
@@ -255,7 +257,9 @@ async function checkout() {
     if ($("#copy")) $("#copy").onclick = () => copy(digits(S.bank_account) ? S.bank_account : "", "계좌번호를 복사했습니다");
     if ($("#back")) $("#back").onclick = () => { save(); i--; draw(); };
     $("#next").onclick = () => run(next);
-    if ($("#srch")) $("#srch").onclick = () => run(() => openPostcode((zip, addr) => { $("#zip").value = zip; $("#a1").value = addr; $("#a2").focus(); }));
+    if ($("#srch")) $("#srch").onclick = async () => { try { await openPostcode((zip, addr) => { $("#zip").value = zip; $("#a1").value = addr; $("#a2").focus(); }); }
+      catch (e) { o.manual = true; ["#zip", "#a1"].forEach((id) => $(id).removeAttribute("readonly")); toast("주소 검색을 불러오지 못했습니다. 우편번호(5자리)와 주소를 직접 입력해 주세요"); $("#zip").focus(); } };
+    if ($("#a1") && !o.manual) $("#a1").onclick = () => $("#srch").click();
     V.querySelectorAll("input").forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter" && el.id !== "agree") { e.preventDefault(); run(next); } }));
   };
   const save = () => {
@@ -268,9 +272,9 @@ async function checkout() {
     save(); const st = STEPS[i];
     if (st === "name" && o.buyer_name.length < 2) return toast("이름을 입력하세요");
     if (st === "phone") { if (!/^010\d{8}$/.test(digits(o.phone))) return toast("010으로 시작하는 11자리 번호를 입력하세요"); o.phone = fmtPhone(o.phone); }
-    if (st === "address") { if (o.addr1.length < 4) return toast("주소 검색을 눌러 주소를 선택하거나 입력해 주세요");
-      if (!o.addr2 && !confirm("상세주소(동·호수)가 비어 있습니다.\n정확한 배송을 위해 상세주소를 적어주세요.\n\n상세주소 없이 진행할까요?")) { if ($("#a2")) $("#a2").focus(); return; } }
+    if (st === "address") { const bad = addrProblem(o); if (bad) { toast(bad); if (bad.includes("상세") && $("#a2")) $("#a2").focus(); return; } }
     if (st === "confirm") {
+      const bad = addrProblem(o); if (bad) { toast(bad); i = STEPS.indexOf("address"); return draw(); }
       if (!$("#agree").checked) return toast("개인정보 수집·이용에 동의해 주세요");
       $("#next").disabled = true;
       try { const r = await DB.placeOrder(Object.assign({}, o, { items: lines.map((l) => ({ product_id: l.p.id, qty: l.qty })) })); if (fromCart) Cart.clear(); PEND = null; return done(r); } finally { if ($("#next")) $("#next").disabled = false; }
@@ -280,6 +284,13 @@ async function checkout() {
   draw();
 }
 
+/* 주소가 완전한지 확인: 우편번호 5자리 + 기본주소 + 상세주소 */
+function addrProblem(o) {
+  if (!/^\d{5}$/.test(o.zip || "")) return "주소 검색으로 우편번호를 넣어주세요";
+  if ((o.addr1 || "").length < 5) return "주소 검색으로 기본 주소를 넣어주세요";
+  if ((o.addr2 || "").trim().length < 1) return "상세주소(동·호수)를 적어주세요. 단독주택이면 '단독주택'이라고 적어주세요";
+  return "";
+}
 /* 우편번호 검색 (카카오 우편번호 서비스, 무료·키 없음) */
 function loadPostcode() {
   return new Promise((ok, no) => {
@@ -381,7 +392,7 @@ async function adminLogin() {
 async function adminOrders(top) {
   const os = await DB.orders();
   const sum = (st) => os.filter((x) => x.status === st).length;
-  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송목록 인쇄 (입금확인 · A4 가로)</a>` +
+  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송지 태그 인쇄 (입금확인 · A4 가로 4칸)</a>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
       <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
@@ -390,17 +401,18 @@ async function adminOrders(top) {
   V.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => run(async () => { await DB.setStatus(Number(b.dataset.id), b.dataset.st); route(); })));
   V.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => run(async () => { if (!confirm("이 주문을 삭제할까요? 되돌릴 수 없습니다.")) return; await DB.deleteOrder(Number(b.dataset.del)); route(); })));
 }
-/* 배송목록 인쇄: 입금확인 주문만, A4 가로. 이름·전화·주소 크게, 배송내용 작게 */
+/* 배송지 태그 인쇄: 입금확인 주문만, A4 가로 1장에 4칸(2×2, 칸당 A6). 받는 분·전화·주소 크게, 배송내용 작게 */
 async function adminPrint() {
   const os = await DB.orders();
   const list = os.filter((r) => r.status === "paid").slice().sort((a, b) => a.id - b.id);
-  const today = fmtDT(new Date().toISOString()).slice(0, 10);
-  V.innerHTML = `<div class="card noprint"><h2>🖨 배송목록 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건이 <b>A4 가로</b>로 인쇄됩니다. 인쇄 창에서 "PDF로 저장"도 고를 수 있습니다.</div>
+  const pages = []; for (let k = 0; k < list.length; k += 4) pages.push(list.slice(k, k + 4));
+  const from = `${esc(S.farm_name)}${S.phone ? " · " + esc(S.phone) : ""}`;
+  const tag = (r) => `<div class="tag"><div class="tg-to">받는 분</div><div class="tg-name">${esc(r.buyer_name)}</div><div class="tg-tel">${esc(r.phone)}</div>
+    <div class="tg-addr">${esc(r.address)}</div>
+    <div class="tg-foot"><div class="tg-items">${esc(itemsText(r))}${r.memo ? ` · ${esc(r.memo)}` : ""}</div><div class="tg-from">보내는 분: ${from} · #${r.id}</div></div></div>`;
+  V.innerHTML = `<div class="card noprint"><h2>🖨 배송지 태그 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건 · A4 <b>가로</b> 1장에 4칸(${pages.length}장). 점선을 따라 잘라 상자에 붙이세요.<br>인쇄 창에서 방향이 "세로"면 "가로"로, 배율은 "100%(기본)"로 맞춰 주세요.</div>
     <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
-    <div class="sheet land"><div class="sh-h"><b>${esc(S.farm_name)} 배송목록 (입금확인)</b><span>${today} · ${list.length}건</span></div>
-    ${list.length ? `<table class="ship"><thead><tr><th class="c-k">No</th><th class="c-n">받는 분</th><th class="c-t">전화번호</th><th class="c-a">주소</th><th class="c-i">배송내용</th></tr></thead><tbody>
-    ${list.map((r, k) => `<tr><td class="c-k">${k + 1}<div class="c-no">#${r.id}</div></td><td class="c-n">${esc(r.buyer_name)}</td><td class="c-t">${esc(r.phone)}</td><td class="c-a">${esc(r.address)}</td>
-      <td class="c-i">${esc(itemsText(r))}${r.memo ? `<div>메모: ${esc(r.memo)}</div>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">입금확인된 주문이 없습니다</div>'}</div>`;
+    ${pages.map((pg) => `<div class="tagpage">${pg.map(tag).join("")}${'<div class="tag empty"></div>'.repeat(4 - pg.length)}</div>`).join("") || '<div class="card empty">입금확인된 주문이 없습니다</div>'}`;
   $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
 }
 async function adminProducts(top) {
