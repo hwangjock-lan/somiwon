@@ -14,7 +14,7 @@ const STATUS = { wait: "입금대기", paid: "입금확인", sent: "발송완료
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 2400); }
 async function run(fn) { try { return await fn(); } catch (e) { console.error(e); toast("오류: " + (e.message || e)); } }
 
-const DEFAULT_SET = { farm_name: "소미원농장", intro: "정성껏 키운 농산물을 산지에서 바로 보내드립니다.", owner_name: "", phone: "", address: "", bank_name: "", bank_account: "", bank_holder: "", ship_fee: 4000, free_over: 50000, notice: "입금 확인 후 2~4일 내 발송됩니다. (일요일·공휴일 제외)" };
+const DEFAULT_SET = { farm_name: "소미원농장", intro: "정성껏 키운 농산물을 산지에서 바로 보내드립니다.", owner_name: "", phone: "", address: "", bank_name: "", bank_account: "", bank_holder: "", ship_fee: 4000, free_over: 0, notice: "입금 확인 후 2~4일 내 발송됩니다. (일요일·공휴일 제외)" };
 
 const SEED = [{ name: "간장", price: 0, sold_out: false }, { name: "청국장", price: 0, sold_out: false }, { name: "된장", price: 0, sold_out: false }, { name: "고추장", price: 0, sold_out: false },
   { name: "준비중 상품 1", price: 0, sold_out: true }, { name: "준비중 상품 2", price: 0, sold_out: true }, { name: "준비중 상품 3", price: 0, sold_out: true }];
@@ -24,7 +24,7 @@ const thumb = (p, cls = "ph") => p.image_url ? `<img src="${esc(p.image_url)}" a
 const orderable = (p) => p && !p.sold_out && Number(p.price) > 0;
 const itemsOf = (r) => Array.isArray(r.items) && r.items.length ? r.items : [{ product_name: r.product_name, unit: r.unit, price: r.price, qty: r.qty, subtotal: r.subtotal }];
 const itemsText = (r, sep = ", ") => itemsOf(r).map((x) => `${x.product_name}${x.unit ? " " + x.unit : ""} × ${x.qty}`).join(sep);
-const shipOf = (sub) => (Number(S.free_over) > 0 && sub >= Number(S.free_over) ? 0 : Number(S.ship_fee || 0));
+const shipOf = () => Number(S.ship_fee || 0);
 /* 장바구니 (이 기기에 저장) */
 const Cart = {
   k: "somiwon_cart_v1",
@@ -64,7 +64,7 @@ const Demo = {
       const q = Math.max(1, Math.min(99, it.qty | 0)); items.push({ product_id: p.id, product_name: p.name, unit: p.unit || "", price: p.price, qty: q, subtotal: p.price * q }); }
     if (!items.length) throw new Error("주문 상품을 확인하세요");
     { const bad = addrProblem(o); if (bad) throw new Error(bad); }
-    const sub = items.reduce((t, x) => t + x.subtotal, 0), fo = Number(d.settings.free_over), ship = fo > 0 && sub >= fo ? 0 : Number(d.settings.ship_fee || 0); d.seq++;
+    const sub = items.reduce((t, x) => t + x.subtotal, 0), ship = Number(d.settings.ship_fee || 0); d.seq++;
     const one = items.length === 1, f = items[0], rest = Object.assign({}, o); delete rest.items;
     const r = Object.assign({ id: d.seq, created_at: new Date().toISOString(), product_id: one ? f.product_id : null, product_name: one ? f.product_name : `${f.product_name} 외 ${items.length - 1}종`, unit: one ? f.unit : "", price: one ? f.price : 0,
       qty: items.reduce((t, x) => t + x.qty, 0), subtotal: sub, shipping: ship, total: sub + ship, items, status: "wait" }, rest);
@@ -139,7 +139,7 @@ try { if (Cap().App) Cap().App.addListener("backButton", goBack); } catch (e) {}
   b.addEventListener("click", (e) => { e.preventDefault(); if (!long) location.hash = "#/"; });
   b.style.userSelect = "none"; b.style.webkitUserSelect = "none"; b.style.webkitTouchCallout = "none"; })();
 const footer = () => `<div class="foot">${esc(S.farm_name)}${S.owner_name ? " · 대표 " + esc(S.owner_name) : ""}\n${esc(S.address)}${S.phone ? "\n☎ " + esc(S.phone) : ""}</div>`;
-const shipText = () => S.free_over ? `배송비 ${won(S.ship_fee)} (${won(S.free_over)} 이상 무료)` : `배송비 ${won(S.ship_fee)}`;
+const shipText = () => `배송비 ${won(S.ship_fee)}`;
 
 /* ───────── 라우터 ───────── */
 async function route() {
@@ -183,7 +183,7 @@ async function buy(pid) {
     const sub = p.price * qty, ship = shipOf(sub);
     V.innerHTML = `<div class="card prod" style="margin-bottom:10px">${thumb(p)}<div class="b"><div class="n">${esc(p.name)} <span class="info">${esc(p.unit || "")}</span></div>${p.description ? `<div class="d">${esc(p.description)}</div>` : ""}<div class="price">${won(p.price)}</div></div></div>
       <div class="card"><div class="q">수량을 선택하세요</div><div class="qty"><button id="minus">−</button><b id="qn">${qty}</b><button id="plus">+</button></div>
-      <div class="row" style="margin-top:12px"><span class="s">상품금액</span><span>${won(sub)}</span></div><div class="row"><span class="s">배송비</span><span>${ship ? won(ship) : "무료"}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(sub + ship)}</span></div>
+      <div class="row" style="margin-top:12px"><span class="s">상품금액</span><span>${won(sub)}</span></div><div class="row"><span class="s">배송비</span><span>${won(ship)}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(sub + ship)}</span></div>
       <div class="sub" style="margin-top:4px">${esc(shipText())} · 여러 상품을 함께 사면 배송비는 한 번만 받습니다.</div>
       <div class="navs"><button class="btn ghost" id="toCart">🛒 장바구니 담기</button><button class="btn" id="now">바로 주문하기</button></div></div>`;
     $("#minus").onclick = () => { if (qty > 1) { qty--; draw(); } };
@@ -205,8 +205,7 @@ async function cart() {
         ${orderable(l.p) ? `<div class="sub">${won(l.p.price)} × ${l.x.qty} = <b style="color:var(--ink)">${won(l.p.price * l.x.qty)}</b></div>` : '<div class="sub" style="color:var(--red)">지금은 주문할 수 없는 상품입니다</div>'}
         <div class="qty sm"><button data-m="${l.x.id}">−</button><b>${l.x.qty}</b><button data-p="${l.x.id}">+</button><a href="#" data-r="${l.x.id}" class="rm">삭제</a></div></div></div>`
         : `<div class="cline off"><div class="b"><div class="sub">삭제된 상품</div><a href="#" data-r="${l.x.id}" class="rm">삭제</a></div></div>`).join("") || '<div class="empty">장바구니가 비었습니다</div>'}
-      ${ok.length ? `<div class="row" style="margin-top:10px"><span class="s">상품금액</span><span>${won(sub)}</span></div><div class="row"><span class="s">배송비</span><span>${ship ? won(ship) : "무료"}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(sub + ship)}</span></div>
-        ${ship && Number(S.free_over) > 0 ? `<div class="sub">${won(Number(S.free_over) - sub)} 더 담으면 무료배송</div>` : ""}` : ""}
+      ${ok.length ? `<div class="row" style="margin-top:10px"><span class="s">상품금액</span><span>${won(sub)}</span></div><div class="row"><span class="s">배송비</span><span>${won(ship)}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(sub + ship)}</span></div>` : ""}
       <div class="navs"><a class="btn ghost" href="#/">계속 쇼핑하기</a><button class="btn" id="go" ${ok.length ? "" : "disabled"}>주문하기</button></div></div>`;
     const upd = (id, f) => { const b = Cart.get(); const x = b.find((y) => y.id === id); if (x) f(x, b); Cart.set(b.filter((y) => y.qty > 0)); draw(); };
     V.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => upd(Number(b.dataset.m), (x) => { if (x.qty > 1) x.qty--; })));
@@ -231,7 +230,7 @@ async function checkout() {
   const nav = (next = "다음", back = "이전") => `<div class="navs">${i > 0 ? `<button class="btn ghost" id="back">${back}</button>` : `<a class="btn ghost" href="${fromCart ? "#/cart" : "#/"}">취소</a>`}<button class="btn" id="next">${next}</button></div>`;
   const fmtPhone = (v) => { const d = digits(v).slice(0, 11); return d.length < 4 ? d : d.length < 8 ? d.slice(0, 3) + "-" + d.slice(3) : d.slice(0, 3) + "-" + d.slice(3, d.length - 4) + "-" + d.slice(-4); };
   const itemRows = () => lines.map((l) => `<div class="row"><span>${esc(l.p.name)}${l.p.unit ? ` <span class="info">${esc(l.p.unit)}</span>` : ""} × ${l.qty}</span><span>${won(l.p.price * l.qty)}</span></div>`).join("");
-  const head = () => { const c = calc(); return `<div class="card" style="margin-bottom:10px"><div class="sub" style="margin-bottom:4px">주문 상품 ${lines.length}종</div>${itemRows()}<div class="row"><span class="s">배송비</span><span>${c.ship ? won(c.ship) : "무료"}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(c.total)}</span></div></div>`; };
+  const head = () => { const c = calc(); return `<div class="card" style="margin-bottom:10px"><div class="sub" style="margin-bottom:4px">주문 상품 ${lines.length}종</div>${itemRows()}<div class="row"><span class="s">배송비</span><span>${won(c.ship)}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(c.total)}</span></div></div>`; };
   const draw = () => {
     const c = calc(), st = STEPS[i]; let body = "";
     if (st === "name") body = `<div class="q">받으시는 분 이름</div><input id="f" value="${esc(o.buyer_name)}" maxlength="20" autocomplete="name">`;
@@ -247,7 +246,7 @@ async function checkout() {
       ${digits(S.phone) ? `<div class="sub" style="margin-top:6px">입금이 안 되거나 궁금한 점은 전화나 문자 주세요.</div>
       <div class="grid2"><a class="btn ghost" href="tel:${digits(S.phone)}">📞 전화</a><a class="btn ghost" href="sms:${digits(S.phone)}">📩 문자</a></div>` : ""}`;
     if (st === "confirm") body = `<div class="q">주문 내용 확인</div>
-      ${itemRows()}<div class="row"><span class="s">배송비</span><span>${c.ship ? won(c.ship) : "무료"}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(c.total)}</span></div>
+      ${itemRows()}<div class="row"><span class="s">배송비</span><span>${won(c.ship)}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(c.total)}</span></div>
       <div class="row"><span class="s">이름</span><span>${esc(o.buyer_name)}</span></div><div class="row"><span class="s">전화</span><span>${esc(o.phone)}</span></div>
       <div class="row"><span class="s">주소</span><span style="text-align:right">${esc(o.address)}</span></div>
       <label class="chk"><input type="checkbox" id="agree"> <span>[필수] 개인정보(이름·전화·주소)를 주문 처리와 배송 목적으로 수집·이용하며, 거래 완료 후 관련 법령에 따른 기간이 지나면 파기하는 데 동의합니다.</span></label>`;
@@ -313,7 +312,7 @@ async function openPostcode(cb) {
 }
 
 function orderText(r) {
-  return `[${S.farm_name} 주문] #${r.id}\n상품: ${itemsText(r, "\n  ")}\n금액: ${won(r.total)} (배송비 ${r.shipping ? won(r.shipping) : "무료"})\n주문자: ${r.buyer_name} ${r.phone}\n주소: ${r.address}${r.memo ? "\n메모: " + r.memo : ""}`;
+  return `[${S.farm_name} 주문] #${r.id}\n상품: ${itemsText(r, "\n  ")}\n금액: ${won(r.total)} (배송비 ${won(r.shipping)})\n주문자: ${r.buyer_name} ${r.phone}\n주소: ${r.address}${r.memo ? "\n메모: " + r.memo : ""}`;
 }
 function copy(t, msg) {
   const ok = () => toast(msg || "복사했습니다");
@@ -392,7 +391,7 @@ async function adminLogin() {
 async function adminOrders(top) {
   const os = await DB.orders();
   const sum = (st) => os.filter((x) => x.status === st).length;
-  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송지 태그 인쇄 (입금확인 · A4 가로 4칸)</a>` +
+  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송지 태그 인쇄 (입금확인 · 부착용+보관용)</a>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
       <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
@@ -405,14 +404,14 @@ async function adminOrders(top) {
 async function adminPrint() {
   const os = await DB.orders();
   const list = os.filter((r) => r.status === "paid").slice().sort((a, b) => a.id - b.id);
-  const pages = []; for (let k = 0; k < list.length; k += 4) pages.push(list.slice(k, k + 4));
+  const pages = []; for (let k = 0; k < list.length; k += 2) pages.push(list.slice(k, k + 2));
   const from = `${esc(S.farm_name)}${S.phone ? " · " + esc(S.phone) : ""}`;
-  const tag = (r) => `<div class="tag"><div class="tg-to">받는 분</div><div class="tg-name">${esc(r.buyer_name)}</div><div class="tg-tel">${esc(r.phone)}</div>
+  const tag = (r, keep) => `<div class="tag${keep ? " keep" : ""}"><div class="tg-to">${keep ? `<b class="tg-kp">보관용</b> 받는 분 · 주문 #${r.id}` : "받는 분"}</div><div class="tg-name">${esc(r.buyer_name)}</div><div class="tg-tel">${esc(r.phone)}</div>
     <div class="tg-addr">${esc(r.address)}</div>
-    <div class="tg-foot"><div class="tg-items">${esc(itemsText(r))}${r.memo ? ` · ${esc(r.memo)}` : ""}</div><div class="tg-from">보내는 분: ${from} · #${r.id}</div></div></div>`;
-  V.innerHTML = `<div class="card noprint"><h2>🖨 배송지 태그 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건 · A4 <b>가로</b> 1장에 4칸(${pages.length}장). 점선을 따라 잘라 상자에 붙이세요.<br>인쇄 창에서 방향이 "세로"면 "가로"로, 배율은 "100%(기본)"로 맞춰 주세요.</div>
+    <div class="tg-foot"><div class="tg-items">${esc(itemsText(r))}${r.memo ? ` · ${esc(r.memo)}` : ""}</div>${keep ? `<div class="tg-chk">발송일 ________ &nbsp; 송장번호 ______________ &nbsp; 확인 ____</div>` : `<div class="tg-from">보내는 분: ${from} · #${r.id}</div>`}</div></div>`;
+  V.innerHTML = `<div class="card noprint"><h2>🖨 배송지 태그 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건 · 주문 1건당 <b>2장</b>(왼쪽 상자 부착용, 오른쪽 배송확인 보관용) · A4 <b>가로</b> 1장에 2건(${pages.length}장). 점선을 따라 자르세요.<br>인쇄 창에서 방향이 "세로"면 "가로"로, 배율은 "100%(기본)"로 맞춰 주세요.</div>
     <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
-    ${pages.map((pg) => `<div class="tagpage">${pg.map(tag).join("")}${'<div class="tag empty"></div>'.repeat(4 - pg.length)}</div>`).join("") || '<div class="card empty">입금확인된 주문이 없습니다</div>'}`;
+    ${pages.map((pg) => `<div class="tagpage">${pg.map((r) => tag(r, false) + tag(r, true)).join("")}${'<div class="tag empty"></div>'.repeat(4 - pg.length * 2)}</div>`).join("") || '<div class="card empty">입금확인된 주문이 없습니다</div>'}`;
   $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
 }
 async function adminProducts(top) {
@@ -446,7 +445,7 @@ async function adminProducts(top) {
 async function adminSettings(top) {
   const s = await DB.settings();
   const F = [["farm_name", "농장 이름"], ["intro", "소개 문구", "ta"], ["owner_name", "대표자(관리자) 이름"], ["phone", "연락처 (주문 문자 받을 번호)", "tel"], ["address", "농장 주소", "ta"],
-    ["bank_name", "입금 은행"], ["bank_account", "입금 계좌번호"], ["bank_holder", "예금주"], ["ship_fee", "배송비(원)", "num"], ["free_over", "무료배송 기준금액(원, 0=없음)", "num"], ["notice", "배송·안내 문구", "ta"]];
+    ["bank_name", "입금 은행"], ["bank_account", "입금 계좌번호"], ["bank_holder", "예금주"], ["ship_fee", "배송비(원)", "num"], ["notice", "배송·안내 문구", "ta"]];
   V.innerHTML = top + `<div class="card">${F.map(([k, l, t]) => `<label>${l}</label>${t === "ta" ? `<textarea id="s_${k}">${esc(s[k])}</textarea>` : `<input id="s_${k}" ${t === "num" ? 'type="number" inputmode="numeric"' : t === "tel" ? 'type="tel"' : ""} value="${esc(s[k])}">`}`).join("")}
     <br><br><button class="btn block" id="ss">저장</button></div>`;
   $("#ss").onclick = () => run(async () => {
@@ -473,7 +472,7 @@ function orderCard(r) {
   return `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>주문번호 #${r.id}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
     <div class="meta">${fmtDT(r.created_at)}</div>
     ${its.map((x) => `<div class="row"><span>${esc(x.product_name)}${x.unit ? ` <span class="info">${esc(x.unit)}</span>` : ""} × ${x.qty}</span><span>${hasPrice ? won(x.subtotal ?? x.price * x.qty) : ""}</span></div>`).join("")}
-    ${r.shipping != null ? `<div class="row"><span class="s">배송비</span><span>${r.shipping ? won(r.shipping) : "무료"}</span></div>` : ""}
+    ${r.shipping != null ? `<div class="row"><span class="s">배송비</span><span>${won(r.shipping)}</span></div>` : ""}
     <div class="row"><span class="s">합계</span><span class="total">${won(r.total)}</span></div>
     ${r.address ? `<div class="sub" style="margin-top:6px">📍 ${esc(r.address)}${r.memo ? `<br>📝 ${esc(r.memo)}` : ""}</div>` : ""}
     ${r.status === "wait" ? `<div class="acct" style="margin-top:8px"><div class="sub">입금하실 계좌 · ${esc(S.bank_name)} (${esc(S.bank_holder)})</div><div class="num">${esc(S.bank_account)}</div><button class="btn ghost sm" data-cp="1" style="margin-top:6px">계좌번호 복사</button></div>` : ""}

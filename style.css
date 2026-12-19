@@ -142,11 +142,13 @@ textarea{min-height:90px;resize:vertical}
 .tg-foot{margin-top:auto;border-top:1px solid #bbb;padding-top:2%}
 .tg-items{font-size:3.4cqw;color:#333}
 .tg-from{font-size:3cqw;color:#666;margin-top:1%}
+.tag.keep{background:#fafafa}.tg-kp{background:#000;color:#fff;padding:0 1.5cqw;border-radius:1cqw;margin-right:1cqw}
+.tg-chk{font-size:3.2cqw;color:#222;margin-top:2%;white-space:nowrap}
 @media print{
   @page{size:A4 landscape;margin:0}
   html,body{margin:0!important;padding:0!important}
   .tagpage{width:297mm;height:210mm;aspect-ratio:auto;border:0;margin:0;break-after:page;page-break-after:always}
   .tagpage:last-child{break-after:auto;page-break-after:auto}
   .tag{padding:8mm 9mm}
-  .tg-to{font-size:10pt}.tg-name{font-size:32pt}.tg-tel{font-size:23pt}.tg-addr{font-size:21pt;font-weight:800}.tg-items{font-size:10pt}.tg-from{font-size:9pt}
+  .tg-to{font-size:10pt}.tg-name{font-size:32pt}.tg-tel{font-size:23pt}.tg-addr{font-size:21pt;font-weight:800}.tg-items{font-size:10pt}.tg-from{font-size:9pt}.tg-chk{font-size:10pt}.tag.keep{background:none}
 }
