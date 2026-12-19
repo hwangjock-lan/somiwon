@@ -381,7 +381,7 @@ async function adminLogin() {
 async function adminOrders(top) {
   const os = await DB.orders();
   const sum = (st) => os.filter((x) => x.status === st).length;
-  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송목록 인쇄 (A4)</a>` +
+  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송목록 인쇄 (입금확인 · A4 가로)</a>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
       <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
@@ -390,26 +390,18 @@ async function adminOrders(top) {
   V.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => run(async () => { await DB.setStatus(Number(b.dataset.id), b.dataset.st); route(); })));
   V.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => run(async () => { if (!confirm("이 주문을 삭제할까요? 되돌릴 수 없습니다.")) return; await DB.deleteOrder(Number(b.dataset.del)); route(); })));
 }
-/* 배송목록 A4 인쇄: 이름·주소·전화 크게, 배송내용 작게 */
+/* 배송목록 인쇄: 입금확인 주문만, A4 가로. 이름·전화·주소 크게, 배송내용 작게 */
 async function adminPrint() {
   const os = await DB.orders();
-  let f = "paid";
-  try { f = sessionStorage.getItem("somiwon_print_f") || "paid"; } catch (e) {}
-  const opts = [["paid", "입금확인"], ["wait", "입금대기"], ["sent", "발송완료"], ["all", "전체 (취소 제외)"]];
-  const draw = () => {
-    const list = os.filter((r) => (f === "all" ? r.status !== "cancel" : r.status === f)).slice().sort((a, b) => a.id - b.id);
-    const today = fmtDT(new Date().toISOString()).slice(0, 10);
-    V.innerHTML = `<div class="card noprint"><h2>🖨 배송목록 인쇄</h2><label>인쇄할 주문</label><select id="pf">${opts.map(([k, l]) => `<option value="${k}" ${k === f ? "selected" : ""}>${l} (${os.filter((r) => (k === "all" ? r.status !== "cancel" : r.status === k)).length}건)</option>`).join("")}</select>
-      <div class="sub" style="margin-top:6px">A4 용지에 맞춰 인쇄됩니다. 인쇄 창에서 "PDF로 저장"도 고를 수 있습니다.</div>
-      <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
-      <div class="sheet"><div class="sh-h"><b>${esc(S.farm_name)} 배송목록</b><span>${today} · ${opts.find((x) => x[0] === f)[1]} ${list.length}건</span></div>
-      ${list.map((r, k) => `<div class="slip"><div class="sl-top"><span class="sl-k">${k + 1}</span><span class="sl-name">${esc(r.buyer_name)}</span><span class="sl-tel">${esc(r.phone)}</span><span class="sl-no">#${r.id}</span></div>
-        <div class="sl-addr">${esc(r.address)}</div>
-        <div class="sl-items">${esc(itemsText(r))}${r.memo ? ` · 메모: ${esc(r.memo)}` : ""}</div></div>`).join("") || '<div class="empty">해당 주문이 없습니다</div>'}</div>`;
-    $("#pf").onchange = () => { f = $("#pf").value; try { sessionStorage.setItem("somiwon_print_f", f); } catch (e) {} draw(); };
-    $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
-  };
-  draw();
+  const list = os.filter((r) => r.status === "paid").slice().sort((a, b) => a.id - b.id);
+  const today = fmtDT(new Date().toISOString()).slice(0, 10);
+  V.innerHTML = `<div class="card noprint"><h2>🖨 배송목록 인쇄</h2><div class="sub"><b>입금확인</b> 주문 ${list.length}건이 <b>A4 가로</b>로 인쇄됩니다. 인쇄 창에서 "PDF로 저장"도 고를 수 있습니다.</div>
+    <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
+    <div class="sheet land"><div class="sh-h"><b>${esc(S.farm_name)} 배송목록 (입금확인)</b><span>${today} · ${list.length}건</span></div>
+    ${list.length ? `<table class="ship"><thead><tr><th class="c-k">No</th><th class="c-n">받는 분</th><th class="c-t">전화번호</th><th class="c-a">주소</th><th class="c-i">배송내용</th></tr></thead><tbody>
+    ${list.map((r, k) => `<tr><td class="c-k">${k + 1}<div class="c-no">#${r.id}</div></td><td class="c-n">${esc(r.buyer_name)}</td><td class="c-t">${esc(r.phone)}</td><td class="c-a">${esc(r.address)}</td>
+      <td class="c-i">${esc(itemsText(r))}${r.memo ? `<div>메모: ${esc(r.memo)}</div>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">입금확인된 주문이 없습니다</div>'}</div>`;
+  $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
 }
 async function adminProducts(top) {
   const ps = await DB.products();
