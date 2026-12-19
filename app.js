@@ -222,7 +222,7 @@ async function cart() {
 async function checkout() {
   if (!PEND || !PEND.lines || !PEND.lines.length) { location.hash = Cart.count() ? "#/cart" : "#/"; return; }
   const { lines, fromCart } = PEND;
-  const o = { buyer_name: "", phone: "", address: "", memo: "" };
+  const o = { buyer_name: "", phone: "", address: "", memo: "", zip: "", addr1: "", addr2: "" };
   const calc = () => { const sub = lines.reduce((t, l) => t + l.p.price * l.qty, 0); const ship = shipOf(sub); return { sub, ship, total: sub + ship }; };
   const STEPS = ["name", "phone", "phoneOk", "address", "account", "confirm"];
   let i = 0;
@@ -236,7 +236,9 @@ async function checkout() {
     if (st === "name") body = `<div class="q">받으시는 분 이름</div><input id="f" value="${esc(o.buyer_name)}" maxlength="20" autocomplete="name">`;
     if (st === "phone") body = `<div class="q">전화번호</div><div class="sub">010으로 시작하는 휴대폰 번호 · 배송·입금 확인 연락에 씁니다</div><input id="f" type="tel" inputmode="numeric" value="${esc(o.phone || "010-")}" placeholder="010-0000-0000" autocomplete="tel" maxlength="13">`;
     if (st === "phoneOk") body = `<div class="q">번호가 맞습니까?</div><div class="acct"><div class="num">${esc(o.phone)}</div></div><div class="sub" style="margin-top:8px">틀리면 <b>수정</b>을 눌러 다시 입력하세요.</div>`;
-    if (st === "address") body = `<div class="q">배송 주소</div><textarea id="f" placeholder="도로명 주소와 동·호수까지 적어주세요">${esc(o.address)}</textarea><label>배송 메모 (선택)</label><input id="f2" value="${esc(o.memo)}" placeholder="예: 문 앞에 놓아주세요">`;
+    if (st === "address") body = `<div class="q">배송 주소</div><div class="notice">📦 정확한 배송을 위해 정확한 주소 부탁드립니다.</div>
+      <div class="zrow"><input id="zip" placeholder="우편번호" inputmode="numeric" maxlength="5" value="${esc(o.zip)}"><button class="btn sm" id="srch" type="button">🔍 주소 검색</button></div>
+      <input id="a1" placeholder="기본 주소 (주소 검색을 눌러 선택)" value="${esc(o.addr1)}" style="margin-top:8px"><input id="a2" placeholder="상세주소 (동·호수 등)" value="${esc(o.addr2)}" style="margin-top:8px"><label>배송 메모 (선택)</label><input id="f2" value="${esc(o.memo)}" placeholder="예: 문 앞에 놓아주세요">`;
     if (st === "account") body = `<div class="q">아래 계좌로 입금해 주세요</div><div class="acct"><div class="sub">${esc(S.bank_name)} · 예금주 ${esc(S.bank_holder)}</div><div class="num">${esc(S.bank_account || "(계좌 미등록)")}</div><div class="total">${won(c.total)}</div></div>
       <button class="btn ghost block" id="copy" style="margin-top:10px">계좌번호 복사</button>
       <div class="sub" style="margin-top:10px;color:var(--ink)">① 계좌번호를 복사해 은행앱에서 입금하신 후<br>② 아래 <b>다음</b>을 눌러 주문을 마무리해 주세요.<br>입금자명은 주문자 이름(<b>${esc(o.buyer_name)}</b>)으로 해주세요.</div>
@@ -253,19 +255,21 @@ async function checkout() {
     if ($("#copy")) $("#copy").onclick = () => copy(digits(S.bank_account) ? S.bank_account : "", "계좌번호를 복사했습니다");
     if ($("#back")) $("#back").onclick = () => { save(); i--; draw(); };
     $("#next").onclick = () => run(next);
+    if ($("#srch")) $("#srch").onclick = () => run(() => openPostcode((zip, addr) => { $("#zip").value = zip; $("#a1").value = addr; $("#a2").focus(); }));
     V.querySelectorAll("input").forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter" && el.id !== "agree") { e.preventDefault(); run(next); } }));
   };
   const save = () => {
     const st = STEPS[i], v = (id) => ($(id) ? $(id).value.trim() : "");
     if (st === "name") o.buyer_name = v("#f");
     if (st === "phone") o.phone = v("#f");
-    if (st === "address") { o.address = v("#f"); o.memo = v("#f2"); }
+    if (st === "address") { o.zip = digits(v("#zip")).slice(0, 5); o.addr1 = v("#a1"); o.addr2 = v("#a2"); o.memo = v("#f2"); o.address = (o.zip ? `[${o.zip}] ` : "") + o.addr1 + (o.addr2 ? " " + o.addr2 : ""); }
   };
   async function next() {
     save(); const st = STEPS[i];
     if (st === "name" && o.buyer_name.length < 2) return toast("이름을 입력하세요");
     if (st === "phone") { if (!/^010\d{8}$/.test(digits(o.phone))) return toast("010으로 시작하는 11자리 번호를 입력하세요"); o.phone = fmtPhone(o.phone); }
-    if (st === "address" && o.address.length < 6) return toast("주소를 정확히 입력하세요");
+    if (st === "address") { if (o.addr1.length < 4) return toast("주소 검색을 눌러 주소를 선택하거나 입력해 주세요");
+      if (!o.addr2 && !confirm("상세주소(동·호수)가 비어 있습니다.\n정확한 배송을 위해 상세주소를 적어주세요.\n\n상세주소 없이 진행할까요?")) { if ($("#a2")) $("#a2").focus(); return; } }
     if (st === "confirm") {
       if (!$("#agree").checked) return toast("개인정보 수집·이용에 동의해 주세요");
       $("#next").disabled = true;
@@ -274,6 +278,27 @@ async function checkout() {
     i++; draw();
   }
   draw();
+}
+
+/* 우편번호 검색 (카카오 우편번호 서비스, 무료·키 없음) */
+function loadPostcode() {
+  return new Promise((ok, no) => {
+    if (window.daum && window.daum.Postcode) return ok();
+    const s = document.createElement("script"); s.src = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+    s.onload = () => (window.daum && window.daum.Postcode ? ok() : no(new Error("주소 검색을 불러오지 못했습니다. 직접 입력해 주세요")));
+    s.onerror = () => { s.remove(); no(new Error("주소 검색을 불러오지 못했습니다. 직접 입력해 주세요")); };
+    document.head.appendChild(s);
+  });
+}
+async function openPostcode(cb) {
+  await loadPostcode();
+  const lay = document.createElement("div"); lay.className = "pclayer";
+  lay.innerHTML = '<div class="pcbox"><div class="pchead"><b>주소 검색</b><button class="btn ghost sm" type="button">닫기</button></div><div class="pcwrap"></div></div>';
+  document.body.appendChild(lay); lay.querySelector("button").onclick = () => lay.remove();
+  new window.daum.Postcode({ width: "100%", height: "100%",
+    oncomplete: (d) => { let a = d.roadAddress || d.jibunAddress || d.address, ex = "";
+      if (d.roadAddress) { if (d.bname && /[동로가]$/.test(d.bname)) ex = d.bname; if (d.buildingName && d.apartment === "Y") ex += (ex ? ", " : "") + d.buildingName; if (ex) a += ` (${ex})`; }
+      lay.remove(); cb(d.zonecode, a); } }).embed(lay.querySelector(".pcwrap"));
 }
 
 function orderText(r) {
@@ -318,6 +343,7 @@ async function admin(tab) {
   if (tab === "products") await adminProducts(top);
   else if (tab === "settings") await adminSettings(top);
   else if (tab === "finance") await adminFinance(top);
+  else if (tab === "print") return adminPrint();
   else await adminOrders(top);
   $("#out").onclick = async (e) => { e.preventDefault(); if (!confirm("관리자에서 로그아웃할까요?")) return;
     if (LIVE) await DB.signOut(); else { try { sessionStorage.removeItem("somiwon_demo_admin"); } catch (x) {} Demo._adm = false; }
@@ -355,7 +381,7 @@ async function adminLogin() {
 async function adminOrders(top) {
   const os = await DB.orders();
   const sum = (st) => os.filter((x) => x.status === st).length;
-  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div>` +
+  V.innerHTML = top + `<div class="card info">입금대기 <b>${sum("wait")}</b> · 입금확인 <b>${sum("paid")}</b> · 발송완료 <b>${sum("sent")}</b></div><a class="btn ghost block" href="#/admin/print" style="margin-bottom:12px">🖨 배송목록 인쇄 (A4)</a>` +
     (os.map((r) => `<div class="card order"><div style="display:flex;justify-content:space-between;gap:8px"><b>#${r.id} ${esc(r.buyer_name)}</b><span class="badge st-${r.status}">${STATUS[r.status] || r.status}</span></div>
       <div class="meta">${fmtDT(r.created_at)}</div>
       <div class="line">${esc(itemsText(r, "\n"))}\n💰 <b>${won(r.total)}</b>${r.shipping ? ` (배송비 ${won(r.shipping)})` : ""}\n📞 <a href="tel:${digits(r.phone)}" style="color:var(--g);font-weight:700">${esc(r.phone)}</a>\n📍 ${esc(r.address)}${r.memo ? "\n📝 " + esc(r.memo) : ""}${r.refund_account ? `\n↩ 환불: ${esc(r.refund_bank)} ${esc(r.refund_account)} (${esc(r.refund_holder)})` : ""}</div>
@@ -363,6 +389,27 @@ async function adminOrders(top) {
         <button class="btn red sm" data-del="${r.id}">삭제</button></div></div>`).join("") || '<div class="card empty">주문이 없습니다</div>');
   V.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => run(async () => { await DB.setStatus(Number(b.dataset.id), b.dataset.st); route(); })));
   V.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => run(async () => { if (!confirm("이 주문을 삭제할까요? 되돌릴 수 없습니다.")) return; await DB.deleteOrder(Number(b.dataset.del)); route(); })));
+}
+/* 배송목록 A4 인쇄: 이름·주소·전화 크게, 배송내용 작게 */
+async function adminPrint() {
+  const os = await DB.orders();
+  let f = "paid";
+  try { f = sessionStorage.getItem("somiwon_print_f") || "paid"; } catch (e) {}
+  const opts = [["paid", "입금확인"], ["wait", "입금대기"], ["sent", "발송완료"], ["all", "전체 (취소 제외)"]];
+  const draw = () => {
+    const list = os.filter((r) => (f === "all" ? r.status !== "cancel" : r.status === f)).slice().sort((a, b) => a.id - b.id);
+    const today = fmtDT(new Date().toISOString()).slice(0, 10);
+    V.innerHTML = `<div class="card noprint"><h2>🖨 배송목록 인쇄</h2><label>인쇄할 주문</label><select id="pf">${opts.map(([k, l]) => `<option value="${k}" ${k === f ? "selected" : ""}>${l} (${os.filter((r) => (k === "all" ? r.status !== "cancel" : r.status === k)).length}건)</option>`).join("")}</select>
+      <div class="sub" style="margin-top:6px">A4 용지에 맞춰 인쇄됩니다. 인쇄 창에서 "PDF로 저장"도 고를 수 있습니다.</div>
+      <div class="navs"><a class="btn ghost" href="#/admin/orders">돌아가기</a><button class="btn" id="pr" ${list.length ? "" : "disabled"}>인쇄하기</button></div></div>
+      <div class="sheet"><div class="sh-h"><b>${esc(S.farm_name)} 배송목록</b><span>${today} · ${opts.find((x) => x[0] === f)[1]} ${list.length}건</span></div>
+      ${list.map((r, k) => `<div class="slip"><div class="sl-top"><span class="sl-k">${k + 1}</span><span class="sl-name">${esc(r.buyer_name)}</span><span class="sl-tel">${esc(r.phone)}</span><span class="sl-no">#${r.id}</span></div>
+        <div class="sl-addr">${esc(r.address)}</div>
+        <div class="sl-items">${esc(itemsText(r))}${r.memo ? ` · 메모: ${esc(r.memo)}` : ""}</div></div>`).join("") || '<div class="empty">해당 주문이 없습니다</div>'}</div>`;
+    $("#pf").onchange = () => { f = $("#pf").value; try { sessionStorage.setItem("somiwon_print_f", f); } catch (e) {} draw(); };
+    $("#pr").onclick = () => { try { window.print(); } catch (e) { toast("이 화면에서는 인쇄할 수 없습니다. 브라우저 주소로 열어 주세요"); } };
+  };
+  draw();
 }
 async function adminProducts(top) {
   const ps = await DB.products();

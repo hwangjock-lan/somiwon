@@ -104,3 +104,30 @@ textarea{min-height:90px;resize:vertical}
 .top #backBtn{font-size:20px;line-height:1;padding:3px 12px 5px}
 .top .nb{padding:5px 9px}
 .top .cartb{padding:4px 9px}
+/* 주소 검색 */
+.notice{background:#fff7e0;border:1px solid #f1d98b;color:#7a5a00;border-radius:10px;padding:9px 11px;font-size:14px;font-weight:600;margin:4px 0 10px}
+.zrow{display:flex;gap:8px;align-items:center}.zrow input{flex:1;min-width:0}.zrow .btn{flex:none;white-space:nowrap}
+.pclayer{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+.pcbox{background:#fff;width:100%;max-width:560px;height:88vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.pchead{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #eee}
+.pcwrap{flex:1;min-height:0}
+/* 배송목록 (A4) */
+.sheet{background:#fff;border-radius:12px;padding:14px;color:#000}
+.sh-h{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px;font-size:15px}
+.sh-h span{font-size:12px;color:#444}
+.slip{border-bottom:1px dashed #999;padding:9px 2px;break-inside:avoid;page-break-inside:avoid}
+.sl-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sl-k{font-size:12px;color:#666;min-width:18px}
+.sl-name{font-size:20px;font-weight:800}
+.sl-tel{font-size:17px;font-weight:700}
+.sl-no{margin-left:auto;font-size:11px;color:#777}
+.sl-addr{font-size:16px;font-weight:600;margin:4px 0 3px 28px;line-height:1.35}
+.sl-items{font-size:11px;color:#555;margin-left:28px}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff!important}
+  .top,#demoBar,.noprint,#toast,.tabs{display:none!important}
+  main,#view{padding:0!important;margin:0!important;max-width:none!important}
+  .sheet{border-radius:0;padding:0;box-shadow:none}
+  .sl-name{font-size:16pt}.sl-tel{font-size:13pt}.sl-addr{font-size:13pt}.sl-items{font-size:8.5pt}.sh-h{font-size:12pt}
+}
