@@ -284,7 +284,7 @@ async function checkout() {
 function loadPostcode() {
   return new Promise((ok, no) => {
     if (window.daum && window.daum.Postcode) return ok();
-    const s = document.createElement("script"); s.src = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+    const s = document.createElement("script"); s.src = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
     s.onload = () => (window.daum && window.daum.Postcode ? ok() : no(new Error("주소 검색을 불러오지 못했습니다. 직접 입력해 주세요")));
     s.onerror = () => { s.remove(); no(new Error("주소 검색을 불러오지 못했습니다. 직접 입력해 주세요")); };
     document.head.appendChild(s);
