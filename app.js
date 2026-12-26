@@ -21,7 +21,10 @@ const SEED = [{ name: "간장", price: 0, sold_out: false }, { name: "청국장"
 const DEMO_PRICE = { "간장": 15000, "청국장": 17000, "된장": 18000, "고추장": 20000 };
 const EMOJI = { "간장": "🫙", "청국장": "🫘", "된장": "🥣", "고추장": "🌶️" };
 const thumb = (p, cls = "ph") => p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<div class="${cls}">${EMOJI[p.name] || "🌱"}</div>`;
-const orderable = (p) => p && !p.sold_out && Number(p.price) > 0;
+const orderable = (p) => p && !p.sold_out && !p.out_of_stock && Number(p.price) > 0;
+/* 주문 불가 이유: 준비중 / 품절 / 가격 준비중 */
+const offLabel = (p) => (p.sold_out ? "준비중" : p.out_of_stock ? "품절" : "가격 준비중");
+const restock = (p) => (p.out_of_stock && p.restock_note ? p.restock_note : "");
 const itemsOf = (r) => Array.isArray(r.items) && r.items.length ? r.items : [{ product_name: r.product_name, unit: r.unit, price: r.price, qty: r.qty, subtotal: r.subtotal }];
 const itemsText = (r, sep = ", ") => itemsOf(r).map((x) => `${x.product_name}${x.unit ? " " + x.unit : ""} × ${x.qty}`).join(sep);
 const shipOf = () => Number(S.ship_fee || 0);
@@ -169,17 +172,17 @@ async function home() {
   const ps = await DB.products();
   V.innerHTML = `<div class="hero"><h1>${esc(S.farm_name)}</h1>${S.intro ? `<p>${esc(S.intro)}</p>` : ""}</div>
     <div class="tiles">${ps.map((p) => { const ok = orderable(p);
-      return `<a class="tile ${ok ? "" : "off"}" ${ok ? `href="#/buy/${p.id}"` : `data-off="${p.sold_out ? "준비중" : "가격 준비중"}"`}>${thumb(p, "tph")}<span class="tn">${esc(p.name)}</span><span class="tp">${p.unit ? `<span class="tu">${esc(p.unit)}</span> ` : ""}${p.sold_out ? "출시 준비중" : Number(p.price) > 0 ? won(p.price) : "가격 준비중"}</span>${ok ? "" : `<span class="tag">${p.sold_out ? "준비중" : "가격 준비중"}</span>`}</a>`; }).join("") || '<div class="card empty">등록된 상품이 없습니다</div>'}</div>
+      return `<a class="tile ${ok ? "" : "off"}" ${ok ? `href="#/buy/${p.id}"` : `data-off="${offLabel(p)}" data-rs="${esc(restock(p))}"`}>${thumb(p, "tph")}<span class="tn">${esc(p.name)}</span><span class="tp">${p.unit ? `<span class="tu">${esc(p.unit)}</span> ` : ""}${p.sold_out ? "출시 준비중" : Number(p.price) > 0 ? won(p.price) : "가격 준비중"}</span>${restock(p) ? `<span class="rs">📅 ${esc(restock(p))}</span>` : ""}${ok ? "" : `<span class="tag${p.out_of_stock && !p.sold_out ? " so" : ""}">${offLabel(p)}</span>`}</a>`; }).join("") || '<div class="card empty">등록된 상품이 없습니다</div>'}</div>
     <div class="card info"><b style="color:var(--ink)">${esc(S.farm_name)}</b>${S.owner_name ? ` · 대표 ${esc(S.owner_name)}` : ""}<br>
       📞 ${S.phone ? `<a href="tel:${digits(S.phone)}">${esc(S.phone)}</a>` : "-"}<br>📍 ${esc(S.address || "-")}<br>🚚 ${esc(shipText())}${S.notice ? `<br>${esc(S.notice)}` : ""}</div>
     <div style="height:20px"></div>`;
-  V.querySelectorAll("[data-off]").forEach((a) => (a.onclick = () => toast(a.dataset.off + "인 상품입니다")));
+  V.querySelectorAll("[data-off]").forEach((a) => (a.onclick = () => toast(a.dataset.off + "인 상품입니다" + (a.dataset.rs ? " · " + a.dataset.rs : ""))));
 }
 
 /* ───────── 구매자: 상품 (수량 → 장바구니/바로 주문) ───────── */
 async function buy(pid) {
   const p = (await DB.products()).find((x) => x.id === pid);
-  if (!orderable(p)) { toast("주문할 수 없는 상품입니다"); location.hash = "#/"; return; }
+  if (!orderable(p)) { toast(p ? offLabel(p) + "인 상품입니다" + (restock(p) ? " · " + restock(p) : "") : "주문할 수 없는 상품입니다"); location.hash = "#/"; return; }
   let qty = 1;
   const draw = () => {
     const sub = p.price * qty, ship = shipOf(sub);
@@ -204,7 +207,7 @@ async function cart() {
     const ok = lines.filter((l) => orderable(l.p)), sub = ok.reduce((t, l) => t + l.p.price * l.x.qty, 0), ship = ok.length ? shipOf(sub) : 0;
     V.innerHTML = `<div class="card"><h2>🛒 장바구니 <span class="info">${a.length}종</span></h2>
       ${lines.map((l) => l.p ? `<div class="cline ${orderable(l.p) ? "" : "off"}">${thumb(l.p)}<div class="b"><div class="n">${esc(l.p.name)} <span class="info">${esc(l.p.unit || "")}</span></div>
-        ${orderable(l.p) ? `<div class="sub">${won(l.p.price)} × ${l.x.qty} = <b style="color:var(--ink)">${won(l.p.price * l.x.qty)}</b></div>` : '<div class="sub" style="color:var(--red)">지금은 주문할 수 없는 상품입니다</div>'}
+        ${orderable(l.p) ? `<div class="sub">${won(l.p.price)} × ${l.x.qty} = <b style="color:var(--ink)">${won(l.p.price * l.x.qty)}</b></div>` : '<div class="sub" style="color:var(--red)">${offLabel(l.p)}${restock(l.p) ? " · " + esc(restock(l.p)) : ""} · 지금은 주문할 수 없는 상품입니다</div>'}
         <div class="qty sm"><button data-m="${l.x.id}">−</button><b>${l.x.qty}</b><button data-p="${l.x.id}">+</button><a href="#" data-r="${l.x.id}" class="rm">삭제</a></div></div></div>`
         : `<div class="cline off"><div class="b"><div class="sub">삭제된 상품</div><a href="#" data-r="${l.x.id}" class="rm">삭제</a></div></div>`).join("") || '<div class="empty">장바구니가 비었습니다</div>'}
       ${ok.length ? `<div class="row" style="margin-top:10px"><span class="s">상품금액</span><span>${won(sub)}</span></div><div class="row"><span class="s">배송비</span><span>${won(ship)}</span></div><div class="row"><span class="s">합계</span><span class="total">${won(sub + ship)}</span></div>` : ""}
@@ -429,21 +432,24 @@ async function adminProducts(top) {
     <label>상품명</label><input id="pn" value="${esc(p.name || "")}"><div class="grid2"><div><label>가격(원)</label><input id="pp" type="number" inputmode="numeric" value="${p.price ?? ""}"></div><div><label>단위</label><input id="pu" value="${esc(p.unit || "")}" placeholder="예: 1kg"></div></div>
     <label>설명</label><textarea id="pd">${esc(p.description || "")}</textarea>
     <label>사진</label>${p.image_url ? `<img src="${esc(p.image_url)}" style="width:90px;height:90px;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px" id="pimg">` : ""}<input id="pi" type="file" accept="image/*">
+    <label class="chk"><input type="checkbox" id="pso" ${p.out_of_stock ? "checked" : ""}> 품절 (주문 불가)</label>
+    <div id="rsw" style="${p.out_of_stock ? "" : "display:none"}"><label>판매 가능 시기 (품절일 때 손님에게 보임)</label><input id="prs" maxlength="40" value="${esc(p.restock_note || "")}" placeholder="예: 1월 20일부터 주문 가능 / 3월 햇장 출시"></div>
     <label class="chk"><input type="checkbox" id="ps" ${p.sold_out ? "checked" : ""}> 준비중 (주문 불가)</label><div class="sub">가격이 0원이면 "가격 준비중"으로 표시되고 주문할 수 없습니다.</div>
     <div class="navs"><button class="btn ghost" id="pc">취소</button><button class="btn" id="psave">저장</button></div></div>`;
   const draw = (editing) => {
     V.innerHTML = top + (editing !== undefined ? form(editing) : '<button class="btn block" id="add" style="margin-bottom:12px">+ 상품 종류 추가</button>') +
-      (ps.map((p) => `<div class="card prod">${thumb(p)}<div class="b"><div class="n">${esc(p.name)} <span class="info">${esc(p.unit || "")}</span></div><div class="price">${won(p.price)}</div>${p.sold_out ? '<span class="soldout">준비중</span>' : Number(p.price) > 0 ? "" : '<span class="soldout">가격 미입력</span>'}</div>
+      (ps.map((p) => `<div class="card prod">${thumb(p)}<div class="b"><div class="n">${esc(p.name)} <span class="info">${esc(p.unit || "")}</span></div><div class="price">${won(p.price)}</div>${p.sold_out ? '<span class="soldout">준비중</span>' : p.out_of_stock ? `<span class="soldout">품절</span>${p.restock_note ? ` <span class="info">${esc(p.restock_note)}</span>` : ""}` : Number(p.price) > 0 ? "" : '<span class="soldout">가격 미입력</span>'}</div>
         <div style="display:flex;flex-direction:column;gap:6px"><button class="btn ghost sm" data-ed="${p.id}">수정</button><button class="btn red sm" data-dp="${p.id}">삭제</button></div></div>`).join("") || '<div class="card empty">상품이 없습니다</div>');
     if ($("#add")) $("#add").onclick = () => draw({});
     if ($("#pc")) $("#pc").onclick = () => draw();
+    if ($("#pso")) $("#pso").onchange = () => { $("#rsw").style.display = $("#pso").checked ? "" : "none"; };
     if ($("#psave")) $("#psave").onclick = () => run(async () => {
       const name = $("#pn").value.trim(), price = parseInt($("#pp").value, 10);
       if (!name || !(price >= 0)) return toast("상품명과 가격을 입력하세요");
       $("#psave").disabled = true;
       let image_url = editing.image_url || "";
       const f = $("#pi").files[0]; if (f) image_url = await DB.upload(f);
-      await DB.saveProduct({ id: editing.id, name, price, unit: $("#pu").value.trim(), description: $("#pd").value.trim(), image_url, sold_out: $("#ps").checked });
+      await DB.saveProduct({ id: editing.id, name, price, unit: $("#pu").value.trim(), description: $("#pd").value.trim(), image_url, sold_out: $("#ps").checked, out_of_stock: $("#pso").checked, restock_note: $("#pso").checked ? $("#prs").value.trim().slice(0, 40) : "" });
       toast("저장했습니다"); route();
     });
     V.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => { draw(ps.find((x) => x.id === Number(b.dataset.ed))); window.scrollTo(0, 0); }));
